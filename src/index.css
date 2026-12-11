@@ -1,0 +1,498 @@
+@import "tailwindcss";
+
+@theme {
+  --color-race: #e10600;
+  --color-race-dark: #9b0400;
+  --color-asphalt: #15151a;
+  --color-ink: #0a0a0c;
+  --color-lane: #ffd400;
+  --font-display: "Titillium Web", system-ui, sans-serif;
+
+  /* Dashboard (light). Accent marks the primary action, the current page and nothing else. */
+  --color-paper: #ffffff;
+  --color-canvas: #f6f6f4;
+  --color-line: #e6e5e1;
+  --color-line-strong: #c9c8c2; /* field edges: 3:1 against paper */
+  --color-fg: #1a1a1c;
+  --color-fg-muted: #5f5f66;
+  --color-fg-subtle: #8b8b92;
+  --color-accent: #c8102e;
+  --color-accent-hover: #a50d26;
+  --color-accent-soft: #fbeced;
+  --color-steel: #2f6fb3;
+  --color-focus: #2f6fb3;
+  --color-error: #b42318;
+
+  /* State colours, used only on status tags, each with its word. */
+  --color-st-amber-bg: #fef3e2;
+  --color-st-amber-fg: #8a4b05;
+  --color-st-grey-bg: #f0f0ee;
+  --color-st-grey-fg: #4a4a50;
+  --color-st-blue-bg: #eaf1f9;
+  --color-st-blue-fg: #24548a;
+  --color-st-green-bg: #e8f4eb;
+  --color-st-green-fg: #18632d;
+  --color-st-red-bg: #fdecea;
+  --color-st-red-fg: #912018;
+  --color-st-violet-bg: #f1eefa;
+  --color-st-violet-fg: #4f3a8f;
+
+  --font-ui: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: var(--color-ink);
+  color: white;
+  font-family: var(--font-display);
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+/* ---------- dashboard ---------- */
+.dash {
+  background: var(--color-canvas);
+  color: var(--color-fg);
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+.dash :focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.dash input:focus-visible,
+.dash select:focus-visible,
+.dash textarea:focus-visible {
+  outline-offset: -1px;
+}
+.dash ::selection {
+  background: var(--color-accent-soft);
+}
+
+/* ---------- dashboard motion ----------
+   Everything here answers a user action. Durations stay under 300ms except
+   the entrance cascade; only transform and opacity move. */
+.dash {
+  /* Arriving things decelerate (ease-out), leaving things accelerate away
+     (ease-in), things travelling across the screen do both (ease-in-out). */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.55, 0, 1, 0.45);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-press: 120ms;
+  --dur-micro: 160ms;
+  --dur-short: 240ms;
+  accent-color: var(--color-accent);
+}
+
+/* Press: the button sinks and darkens while held, then eases back. On
+   release it answers in colour: a red ring for the primary action, a red
+   tint for everything else. */
+.dash button,
+.dash a.nav-link {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.dash button:not(:disabled),
+.dash a.nav-link {
+  transition: transform 220ms var(--ease-out), background-color 180ms var(--ease-out), color 180ms var(--ease-out), border-color 180ms var(--ease-out), box-shadow 220ms var(--ease-out);
+}
+.dash button:not(:disabled):active,
+.dash a.nav-link:active {
+  transform: scale(0.97);
+  transition-duration: 100ms;
+}
+.dash .btn-primary:not(:disabled):active {
+  background-color: #8f0b21;
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.25);
+}
+@media (hover: hover) {
+  .dash .btn-primary:not(:disabled):hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 16px -6px rgb(200 16 46 / 0.55);
+  }
+  .dash .btn-primary:not(:disabled):active {
+    transform: translateY(0) scale(0.97);
+  }
+}
+/* After the click: colour answers. */
+.dash .clicked {
+  animation: click-tint 560ms var(--ease-out);
+}
+.dash .btn-primary.clicked {
+  animation: click-ring 600ms var(--ease-out);
+}
+@keyframes click-tint {
+  from {
+    background-color: var(--color-accent-soft);
+    color: var(--color-accent);
+    border-color: rgb(200 16 46 / 0.45);
+  }
+}
+@keyframes click-ring {
+  from { box-shadow: 0 0 0 0 rgb(200 16 46 / 0.5); }
+  to { box-shadow: 0 0 0 10px rgb(200 16 46 / 0); }
+}
+/* Ripple from the exact point of the click. */
+.ripple {
+  position: absolute;
+  z-index: -1;
+  border-radius: 9999px;
+  background: var(--color-accent);
+  opacity: 0.14;
+  transform: translate(-50%, -50%) scale(0);
+  pointer-events: none;
+  animation: ripple 700ms var(--ease-out) forwards;
+}
+.btn-primary .ripple {
+  background: #fff;
+  opacity: 0.32;
+}
+@keyframes ripple {
+  70% { opacity: 0.12; }
+  to { transform: translate(-50%, -50%) scale(1); opacity: 0; }
+}
+
+/* Saved: the check draws itself and the label pops. */
+.saved-pop {
+  animation: pop 320ms var(--ease-out);
+}
+@keyframes pop {
+  from { transform: scale(0.8); opacity: 0; }
+}
+.saved-pop path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  animation: draw 320ms var(--ease-out) 80ms forwards;
+}
+@keyframes draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* Table rows: a red edge slides in on hover, so the row feels ready to open. */
+.dash tbody tr > td:first-child {
+  background-image: linear-gradient(var(--color-accent), var(--color-accent));
+  background-repeat: no-repeat;
+  background-size: 2px 100%;
+  background-position: -2px 0;
+  transition: background-position var(--dur-short) var(--ease-out);
+}
+@media (hover: hover) {
+  .dash tbody tr:hover > td:first-child {
+    background-position: 0 0;
+  }
+}
+
+/* ---------- themed dropdowns (Chrome's customizable select; others keep the native list) ---------- */
+@supports (appearance: base-select) {
+  .dash select,
+  .dash select::picker(select) {
+    appearance: base-select;
+  }
+  .dash select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .dash select::picker-icon {
+    color: var(--color-fg-muted);
+    transition: rotate 240ms var(--ease-in-out);
+  }
+  .dash select:open::picker-icon {
+    rotate: 180deg;
+  }
+  .dash select:open {
+    border-color: var(--color-fg-subtle);
+  }
+  .dash select::picker(select) {
+    margin-block: 4px;
+    padding: 4px;
+    border: 1px solid var(--color-line);
+    border-radius: 10px;
+    background: var(--color-paper);
+    color: var(--color-fg);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.02), 0 4px 8px -2px rgb(0 0 0 / 0.06), 0 16px 32px -8px rgb(0 0 0 / 0.14);
+    transform-origin: top center;
+    transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-out), overlay 220ms allow-discrete, display 220ms allow-discrete;
+  }
+  .dash select:not(:open)::picker(select) {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  @starting-style {
+    .dash select:open::picker(select) {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.97);
+    }
+  }
+  .dash select option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 15px;
+    cursor: pointer;
+    transition: background-color 120ms ease, color 120ms ease;
+  }
+  .dash select option:hover,
+  .dash select option:focus-visible {
+    background: var(--color-canvas);
+    outline: none;
+  }
+  .dash select option:checked {
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+    font-weight: 500;
+  }
+  .dash select option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--color-accent);
+  }
+}
+
+/* Logo: a small forward lean on hover, like a car on the throttle. */
+.dash .logo {
+  display: inline-block;
+  transition: transform var(--dur-short) var(--ease-out);
+}
+@media (hover: hover) {
+  .dash .logo:hover {
+    transform: translateX(2px) skewX(-6deg);
+  }
+}
+
+/* Lights out: a thin red sweep across the top on every page change. */
+.route-sweep {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 50;
+  height: 2px;
+  background: var(--color-accent);
+  transform-origin: left;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+  animation: sweep 520ms var(--ease-out);
+}
+@keyframes sweep {
+  0% { transform: scaleX(0); opacity: 1; }
+  70% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* Pit-lane line under the current section. */
+.pit-lane {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 2px;
+  background: var(--color-accent);
+  transform-origin: left;
+  transition: transform 420ms var(--ease-in-out), opacity var(--dur-micro) ease;
+  pointer-events: none;
+}
+
+/* Segmented control thumb glides to the chosen option. */
+.seg-thumb {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  border-radius: 4px;
+  background: var(--color-paper);
+  box-shadow: 0 0 0 1px var(--color-line), 0 1px 2px rgb(0 0 0 / 0.06);
+  transition: transform 320ms var(--ease-in-out), width 320ms var(--ease-in-out), opacity var(--dur-micro) ease;
+}
+
+/* ---------- moving between sections ----------
+   The old page leaves the way you are heading and the new one arrives from
+   the other side, so the nav reads as a road: right is forward, left is back.
+   Header and nav stay put. */
+.page-enter {
+  view-transition-name: page;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(page) {
+  animation-duration: 460ms;
+  animation-timing-function: var(--ease-in-out);
+}
+/* The old page accelerates away (ease-in); the new one glides in and
+   settles (ease-out), starting just as the old one clears. */
+::view-transition-old(page) {
+  animation: page-out 200ms var(--ease-in) both;
+}
+::view-transition-new(page) {
+  animation: page-in 440ms var(--ease-out) 90ms both;
+}
+@keyframes page-out {
+  to { opacity: 0; transform: translateX(calc(var(--dir, 1) * -28px)); }
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 36px)); }
+}
+html[data-dir="back"] {
+  --dir: -1;
+}
+.cascade > * {
+  animation: rise 560ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 80ms + 120ms);
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+/* Table rows arrive top to bottom when the set changes (filter, page). */
+.rows-enter > tr {
+  animation: row-in 380ms var(--ease-out) both;
+  animation-delay: calc(var(--r, 0) * 24ms);
+}
+@keyframes row-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+/* The row you just saved glows, then fades: this is what changed. */
+.row-flash {
+  animation: flash 1800ms var(--ease-out);
+}
+@keyframes flash {
+  0%, 25% { background-color: var(--color-accent-soft); }
+  100% { background-color: transparent; }
+}
+.dash tbody tr {
+  transition: background-color var(--dur-micro) ease;
+}
+
+/* Undo bar: rises in, and its line shows how long Undo stays. */
+.notice {
+  animation: notice-in 360ms var(--ease-out);
+}
+@keyframes notice-in {
+  from { opacity: 0; transform: translateY(16px); }
+}
+.notice-timer {
+  transform-origin: left;
+  animation: drain linear forwards;
+}
+@keyframes drain {
+  to { transform: scaleX(0); }
+}
+
+/* Empty and error messages fade in rather than snap. */
+.fade-in {
+  animation: fade-in var(--dur-short) ease-out both;
+}
+
+/* Field errors slide in under their field. */
+.msg-in {
+  animation: msg-in var(--dur-micro) var(--ease-out);
+}
+@keyframes msg-in {
+  from { opacity: 0; transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+  .dash *,
+  .dash *::before,
+  .dash *::after,
+  .route-sweep,
+  .sheet {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* Side sheet: a native <dialog> pinned to the right edge. */
+.sheet {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: min(30rem, 100vw);
+  border: 0;
+  border-left: 1px solid var(--color-line);
+  padding: 0;
+  background: var(--color-paper);
+  color: var(--color-fg);
+}
+.sheet::backdrop {
+  background: rgb(20 20 22 / 0.3);
+  backdrop-filter: blur(2px);
+}
+/* The sheet drives in from the edge with momentum and settles; it leaves
+   faster than it came, the way exits should. */
+.sheet[open] {
+  animation: sheet-in 480ms var(--ease-out);
+  box-shadow: -24px 0 48px -24px rgb(0 0 0 / 0.18);
+}
+.sheet[open]::backdrop {
+  animation: fade-in 320ms var(--ease-out);
+}
+.sheet.closing {
+  animation: sheet-out 260ms var(--ease-in) forwards;
+}
+.sheet.closing::backdrop {
+  animation: fade-out 260ms var(--ease-in) forwards;
+}
+/* Its contents follow the panel, field by field. */
+.sheet[open] .sheet-body form > * {
+  animation: rise 460ms var(--ease-out) both;
+}
+.sheet[open] .sheet-body form > :nth-child(1) { animation-delay: 140ms; }
+.sheet[open] .sheet-body form > :nth-child(2) { animation-delay: 190ms; }
+.sheet[open] .sheet-body form > :nth-child(3) { animation-delay: 240ms; }
+.sheet[open] .sheet-body form > :nth-child(4) { animation-delay: 290ms; }
+.sheet[open] .sheet-body form > :nth-child(n + 5) { animation-delay: 340ms; }
+.sheet[open] header,
+.sheet[open] footer {
+  animation: fade-in 300ms ease-out 60ms both;
+}
+@keyframes sheet-in {
+  from { transform: translateX(100%); }
+}
+@keyframes sheet-out {
+  to { transform: translateX(100%); }
+}
+@keyframes fade-out {
+  to { opacity: 0; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+/* Wait bars fill to their length as the tower arrives. */
+.wait-bar {
+  transform-origin: left;
+  transform: scaleX(var(--w, 0));
+  animation: fill 700ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  animation-delay: calc(var(--r, 0) * 40ms + 300ms);
+}
+@keyframes fill {
+  from { transform: scaleX(0); }
+}
+.rows-enter > li {
+  animation: row-in 300ms var(--ease-out) both;
+  animation-delay: calc(var(--r, 0) * 40ms + 200ms);
+}

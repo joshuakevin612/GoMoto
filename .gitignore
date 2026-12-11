@@ -1,0 +1,7 @@
+node_modules
+dist
+model-src
+*.tsbuildinfo
+.env
+.env.*
+.claude/settings.local.json

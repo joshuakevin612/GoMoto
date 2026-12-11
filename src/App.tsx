@@ -1,0 +1,27 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import LandingPage from './landing/LandingPage'
+import DashboardLayout from './dashboard/DashboardLayout'
+import Overview from './dashboard/pages/Overview'
+import Policies from './dashboard/pages/Policies'
+import Claims from './dashboard/pages/Claims'
+import Vehicles from './dashboard/pages/Vehicles'
+import Customers from './dashboard/pages/Customers'
+import Reports from './dashboard/pages/Reports'
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/dashboard" element={<DashboardLayout />}>
+        <Route index element={<Overview />} />
+        <Route path="policies" element={<Policies />} />
+        <Route path="claims" element={<Claims />} />
+        <Route path="vehicles" element={<Vehicles />} />
+        <Route path="customers" element={<Customers />} />
+        <Route path="reports" element={<Reports />} />
+        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
+}
