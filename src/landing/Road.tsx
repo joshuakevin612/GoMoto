@@ -5,9 +5,9 @@ import { gravelTexture, grassTexture, rubberAlpha } from './textures'
 import { D_STOP, ROAD_HALF_WIDTH as W, ribbonGeometry } from './track'
 
 const ASPHALT = {
-  map: '/textures/asphalt/asphalt_diff.jpg',
-  normalMap: '/textures/asphalt/asphalt_nor_gl.jpg',
-  roughnessMap: '/textures/asphalt/asphalt_rough.jpg',
+  map: `${import.meta.env.BASE_URL}textures/asphalt/asphalt_diff.jpg`,
+  normalMap: `${import.meta.env.BASE_URL}textures/asphalt/asphalt_nor_gl.jpg`,
+  roughnessMap: `${import.meta.env.BASE_URL}textures/asphalt/asphalt_rough.jpg`,
 }
 
 function useAsphalt(repeat: number) {

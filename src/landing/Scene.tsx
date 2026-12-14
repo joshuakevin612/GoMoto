@@ -89,7 +89,7 @@ export default function Scene() {
       <Finish />
 
       {/* Studio HDRI for realistic reflections on paint, carbon and metal (not shown as background). */}
-      <Environment files="/hdri/studio_small_09_2k.hdr" environmentIntensity={0.55} />
+      <Environment files={`${import.meta.env.BASE_URL}hdri/studio_small_09_2k.hdr`} environmentIntensity={0.55} />
 
       {/* Overhead floodlight: key light + soft shadows */}
       <directionalLight

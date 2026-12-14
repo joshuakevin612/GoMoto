@@ -4,7 +4,7 @@ import type { PartId } from './parts'
 // CC-BY 4.0, prepared by scripts/prepare-model.mjs). If the file is missing the
 // landing page falls back to the simple code-built car (F1Car.tsx).
 export const MODEL = {
-  url: '/models/rb22.glb',
+  url: `${import.meta.env.BASE_URL}models/rb22.glb`,
   /** Turn the model so its nose points +X (radians). Check visually after dropping in a new model. */
   rotationY: 0,
   /** The model is scaled so its length matches this (metres). */

@@ -102,7 +102,8 @@ function navIndex(path: string, order: readonly { to: string }[]) {
 
 /** Call just before a navigation: the page transition slides the way you are heading. */
 export function markDirection(to: string, order: readonly { to: string }[]) {
-  const from = navIndex(location.pathname, order)
+  // location.pathname includes the deploy base (/GoMoto/); nav paths don't.
+  const from = navIndex(location.pathname.slice(import.meta.env.BASE_URL.length - 1), order)
   const next = navIndex(to, order)
   document.documentElement.dataset.dir = next < from ? 'back' : 'forward'
 }
