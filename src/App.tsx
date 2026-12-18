@@ -7,11 +7,13 @@ import Claims from './dashboard/pages/Claims'
 import Vehicles from './dashboard/pages/Vehicles'
 import Customers from './dashboard/pages/Customers'
 import Reports from './dashboard/pages/Reports'
+import AnalyticsApp from './analytics/AnalyticsApp'
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
+      <Route path="/analytics" element={<AnalyticsApp />} />
       <Route path="/dashboard" element={<DashboardLayout />}>
         <Route index element={<Overview />} />
         <Route path="policies" element={<Policies />} />

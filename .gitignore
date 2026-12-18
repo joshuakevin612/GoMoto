@@ -5,3 +5,6 @@ model-src
 .env
 .env.*
 .claude/settings.local.json
+
+# generated Indian demo dataset (rebuild with: node scripts/generate-data.mjs)
+data/

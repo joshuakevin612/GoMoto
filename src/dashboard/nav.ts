@@ -5,4 +5,5 @@ export const NAV = [
   { to: '/dashboard/vehicles', label: 'Vehicles' },
   { to: '/dashboard/customers', label: 'Customers' },
   { to: '/dashboard/reports', label: 'Reports' },
+  { to: '/analytics', label: 'Analytics' },
 ] as const
