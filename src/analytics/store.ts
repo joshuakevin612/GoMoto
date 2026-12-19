@@ -1,36 +1,34 @@
 import { useSyncExternalStore } from 'react'
-import type { Agg, GeoState, Gender, Metric, Sky, Tod } from './data'
+import type { Risk } from './risk'
 
-export type Mode = 'people' | 'car' | 'map'
-
+/** What is selected. `shown*` follows once the new model has loaded and is on stage, so words and picture never disagree. */
 export interface AppState {
-  data: { agg: Agg; geo: GeoState[] } | null
-  mode: Mode
-  sky: Sky
-  tod: Tod
-  metric: Metric
-  gender: Gender
-  band: number        // selected age band index
-  body: number        // selected vehicle index
-  split: boolean
-  month: number       // 0..11
-  allYear: boolean
-  autoplay: boolean
+  risk: Risk | null
+  person: string
+  shownPerson: string | null
+  vehicle: string
+  shownVehicle: string | null
+  /** Which way the last arrow went: the new vehicle enters from that side. */
+  direction: 1 | -1
+  part: string | null
   state: string | null
+  hover: string | null
+  failed: string | null
+  /** The opening warm-up is done and the cover can lift. */
+  ready: boolean
 }
 
-export const VEHICLES = ['mini', 'hatchback', 'sedan', 'suv', 'jeep', 'mpv', 'limo', 'scooter', 'motorcycle'] as const
-
-let s: AppState = {
-  data: null, mode: 'people', sky: 'clear', tod: 'day', metric: 'frequency', gender: 'M', band: 0, body: 3, split: false,
-  month: 6, allYear: false, autoplay: true, state: null,
+let state: AppState = {
+  risk: null, person: 'M|18-24', shownPerson: null, vehicle: 'scooter', shownVehicle: null,
+  direction: 1, part: null, state: null, hover: null, failed: null, ready: false,
 }
-const subs = new Set<() => void>()
-export const getApp = () => s
+const listeners = new Set<() => void>()
+
+export const getApp = () => state
 export function setApp(patch: Partial<AppState>) {
-  s = { ...s, ...patch }
-  subs.forEach((f) => f())
+  state = { ...state, ...patch }
+  listeners.forEach((l) => l())
 }
-export function useApp<T>(sel: (a: AppState) => T): T {
-  return useSyncExternalStore((cb) => { subs.add(cb); return () => subs.delete(cb) }, () => sel(s))
+export function useApp<T>(pick: (s: AppState) => T): T {
+  return useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => pick(state))
 }

@@ -36,17 +36,20 @@ Single Vite + React 19 + TypeScript app with Tailwind v4 (`@tailwindcss/vite`, d
 - Transitions/ripples/sliding nav indicator live in `motion.ts` and the CSS; pages animate via a `--i`/`--r` CSS variable cascade.
 
 ### Analytics (`/analytics`, `src/analytics/`)
-Full-screen react-three-fiber app, separate from `DashboardLayout`, with three pieces driven by one shared weather/time rig:
-- **People** (`scene/People.tsx`, `Humanoid.ts`): carousel of procedural jointed people on a white stage; spotlight colour = risk; idle loops and weather reactions live in `Humanoid.ts` (`buildLoop`, `weatherPose`).
-- **Cars** (`scene/Car.tsx`, `vehicle.ts`): procedural vehicles whose part ids match `claim_parts.csv`; split-apart + thermal heat map; damaged parts flicker/rattle/stall in proportion to their cost share.
-- **States** (`scene/MapPiece.tsx`): India states as glass reservoirs filled by claims paid / premium (monthly premium = annual / 12); above 100% they overflow. Needs `public/analytics/india.json`.
-- `data.ts` reads `public/analytics/agg.json` (aggregates only), built by `node scripts/build-analytics.mjs` from `data/*.csv`. `ai.ts` calls Gemini if `VITE_GEMINI_API_KEY` is set (aggregates only, model only picks a scene config) and otherwise uses a local rule engine. State lives in `store.ts` (tiny external store, `useApp(selector)`, `setApp(patch)`).
-- Credits and licences: `ASSETS.md`.
+One scroll story on a single canvas, separate from `DashboardLayout`: People (dark stage, spotlight reveal), Vehicles (pale studio, comes apart, parts take their danger colour), States (relief map covered in grains).
+- **One measure everywhere**: claims paid per ₹100 of premium. `public/analytics/risk.json` is built by `node scripts/build-risk.mjs` from `data/*.csv`. Groups under 300 claims are marked rough and never chosen as the default.
+- `story.ts` holds the timeline: `BEATS` (scene), `WORDS` (text blocks, matched to `data-words` in `AnalyticsApp.tsx`), `CHAPTERS` (menu targets). Scroll-driven things are pure functions of `story.t`; only changing the subject runs on time.
+- `store.ts`: `person`/`vehicle` are the choice, `shownPerson`/`shownVehicle` follow once the model is on stage. Text uses the shown ones so words and picture agree.
+- `risk.ts` `danger()` is the only colour scale; colour means danger and nothing else. It must return comma-separated `rgb()`, since three.js cannot parse the space-separated form.
+- `scene/land.ts` builds the relief from `india.json`; `scene/Vehicle.tsx` `APART` sets where each part travels.
+- Models: `scripts/prepare-people.mjs` and `scripts/prepare-vehicles.mjs` (cut lines in `vehicle-parts.mjs`, nodes named after `claim_parts.csv` part ids) read git-ignored `model-src/analytics/`.
+- `find.ts` is the search box: local rules, plus Gemini if `VITE_GEMINI_API_KEY` is set (only the list of names is sent).
+- Credits and licences: `ASSETS.md` and `Credits.tsx` (CC-BY, keep both in step).
 
 ## Demo dataset and Unity app (outside `src/`)
 
 - `scripts/generate-data.mjs` is standalone Node (no deps) that writes `data/policies.csv`, `claims.csv`, `claim_parts.csv`, `meta.json`: ~40k Indian policies and ~9.5k claims with planted patterns (age/gender U-shaped risk, Chennai Oct-Dec floods, EV repair cost, night theft in Delhi NCR, hail on roofs). It uses a **fixed "today" (2026-12-15)** so output is deterministic, unlike `mock.ts`. `data/` is git-ignored; regenerate it.
-- A Unity 6 (HDRP) prototype of the same three pieces lives in the sibling folder `../GoMotoApp` (separate project, **not in this repo**); the web Analytics section above is the version being carried forward. The Dashboard pages do not use this dataset; Analytics does (via `agg.json`).
+- A Unity 6 (HDRP) prototype of the same three pieces lives in the sibling folder `../GoMotoApp` (separate project, **not in this repo**); the web Analytics section above is the version being carried forward. The Dashboard pages do not use this dataset; Analytics does (via `risk.json`).
 
 ## Gotchas
 - `dist/`, `model-src/`, `data/`, `*.tsbuildinfo` and `.env*` are git-ignored.

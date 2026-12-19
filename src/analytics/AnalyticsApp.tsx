@@ -1,248 +1,342 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { askData, getInsight, hasKey, type Insight, type SceneConfig } from './ai'
-import { BODY_LABEL, loadAgg, MONTHS, SKIES, TODS, topBody, thermal, type Gender, type Metric } from './data'
-import { getApp, setApp, useApp, VEHICLES, type Mode } from './store'
+import './analytics.css'
+import Credits from './Credits'
+import { find, type Target } from './find'
+import { BANDS, danger, loadRisk, partName, personName, rateDanger, rupees, stateDanger, VEHICLE_NAME, verdict, type Group, type Risk } from './risk'
+import type { FrameInfo } from './scene/Stage'
+import { getApp, setApp, useApp } from './store'
+import { boot, chapterAt, CHAPTERS, PAGES, story, wordsAt, type Chapter, type Words } from './story'
 
-const Scene = lazy(() => import('./scene/Scene'))
+const Stage = lazy(() => import('./scene/Stage'))
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const MENU: [Chapter, string][] = [['people', 'People'], ['vehicles', 'Vehicles'], ['states', 'States']]
 
-const SKY_LABEL: Record<string, string> = { clear: 'Clear', rain: 'Rain', flood: 'Flood', fog: 'Fog', hail: 'Hail', heat: 'Heat' }
-const MODES: { id: Mode; label: string; hint: string }[] = [
-  { id: 'people', label: 'People', hint: 'Who claims' },
-  { id: 'car', label: 'Cars', hint: 'What breaks' },
-  { id: 'map', label: 'States', hint: 'Where it pours' },
-]
-const METRICS: { id: Metric; label: string }[] = [{ id: 'frequency', label: 'How often' }, { id: 'severity', label: 'How big' }, { id: 'cost', label: 'Cost per policy' }]
+// ---------- moving between subjects ----------
+function stepPerson(d: 1 | -1) {
+  const [g, band] = getApp().person.split('|')
+  setApp({ person: `${g}|${BANDS[(BANDS.indexOf(band) + d + BANDS.length) % BANDS.length]}`, direction: d })
+}
+function stepVehicle(risk: Risk, d: 1 | -1) {
+  const n = risk.vehicles.length, i = risk.vehicles.findIndex((v) => v.id === getApp().vehicle)
+  setApp({ vehicle: risk.vehicles[(i + d + n) % n].id, direction: d, part: null })
+}
 
-function Chip({ on, children, onClick, title }: { on?: boolean; children: React.ReactNode; onClick: () => void; title?: string }) {
+function Arrow({ side, label, next, onClick }: { side: 'left' | 'right'; label: string; next: string; onClick: () => void }) {
   return (
-    <button type="button" title={title} onClick={onClick} aria-pressed={on}
-      className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition-colors ${on ? 'border-white bg-white text-black' : 'border-white/25 bg-black/35 text-white/85 hover:border-white/60 hover:bg-black/55'}`}>
-      {children}
+    <button type="button" className={`an-arrow an-arrow-${side}`} aria-label={`${label}: ${next}`} onClick={onClick}>
+      <svg width="22" height="44" viewBox="0 0 22 44" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d={side === 'left' ? 'M19 3 3 22l16 19' : 'M3 3l16 19L3 41'} />
+      </svg>
+      <span>{next}</span>
     </button>
   )
 }
 
-function Glass({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <div className={`rounded-xl border border-white/15 bg-black/45 backdrop-blur-md ${className}`}>{children}</div>
+/** Name, the one figure, and what it means. */
+function Subject({ name, group, average }: { name: string; group: Group; average: number }) {
+  return (
+    <div key={name} className="an-subject">
+      <h2>{name}</h2>
+      <p className="an-figure">
+        <strong>{rupees(group.rate)}</strong>
+        <span>paid out in claims for every ₹100 of premium</span>
+      </p>
+      <p className="an-verdict">{verdict(group, average)}</p>
+    </div>
+  )
 }
 
-function applyConfig(c: SceneConfig) {
-  setApp({
-    mode: c.mode, sky: c.sky, tod: c.tod,
-    ...(c.band !== undefined ? { band: c.band } : {}), ...(c.gender ? { gender: c.gender } : {}), ...(c.body !== undefined ? { body: c.body, split: c.mode === 'car' ? true : getApp().split } : {}),
-    ...(c.state !== undefined ? { state: c.state } : {}), ...(c.month !== undefined ? { month: c.month, allYear: false, autoplay: false } : {}),
-  })
+interface Bar { id: string; label: string; name: string; group: Group }
+/** Every group side by side against the break-even line. Also the quickest way to jump to one. */
+function Compare({ title, aside, bars, chosen, onPick }: { title: string; aside?: React.ReactNode; bars: Bar[]; chosen: string; onPick: (id: string) => void }) {
+  const top = 230
+  return (
+    <section className="an-compare" aria-label={title}>
+      <header><h3>{title}</h3>{aside}</header>
+      <div className="an-bars" style={{ gridTemplateColumns: `repeat(${bars.length}, 1fr)` }}>
+        <i className="an-even" data-mid={bars[0].group.rate < bars[bars.length - 1].group.rate || undefined} style={{ bottom: `${(100 / top) * 100}%` }}><span>₹100, break-even</span></i>
+        {bars.map((b) => (
+          <button key={b.id} type="button" aria-pressed={b.id === chosen} aria-label={`${b.name}, ${rupees(b.group.rate)} per ₹100`} title={`${b.name}: ${rupees(b.group.rate)}`} onClick={() => onPick(b.id)}>
+            <i className={b.group.enough ? '' : 'an-rough'} style={{ height: `${(b.group.rate / top) * 100}%`, '--c': danger(rateDanger(b.group.rate)) } as React.CSSProperties}>
+              <b>{b.group.rate}</b>
+            </i>
+          </button>
+        ))}
+      </div>
+      <div className="an-ticks" style={{ gridTemplateColumns: `repeat(${bars.length}, 1fr)` }} aria-hidden>
+        {bars.map((b) => <span key={b.id} data-on={b.id === chosen || undefined}>{b.label}</span>)}
+      </div>
+      {bars.some((b) => !b.group.enough) && <p className="an-note"><i className="an-rough" />Fewer than 300 claims, a rough figure</p>}
+    </section>
+  )
+}
+
+function Parts({ risk, id }: { risk: Risk; id: string }) {
+  const v = risk.vehicles.find((x) => x.id === id)!, part = useApp((s) => s.part)
+  const most = v.parts[0].claims, least = v.parts[v.parts.length - 1].claims
+  return (
+    <section className="an-parts" aria-label="Damage by part">
+      <h3>What gets damaged</h3>
+      <p className="an-note">Share of {v.claims.toLocaleString('en-IN')} claims that hit each part</p>
+      <ol onMouseLeave={() => setApp({ part: null })}>
+        {v.parts.slice(0, 8).map((p) => (
+          <li key={p.part}>
+            <button
+              type="button" aria-pressed={part === p.part} data-quiet={(part && part !== p.part) || undefined}
+              onMouseEnter={() => setApp({ part: p.part })} onFocus={() => setApp({ part: p.part })} onBlur={() => setApp({ part: null })} onClick={() => setApp({ part: p.part })}
+            >
+              <span>{partName(p.part)}</span>
+              <b>{Math.round(p.share * 100)}%</b>
+              <i style={{ width: `${(p.claims / most) * 100}%`, background: danger((p.claims - least) / Math.max(1, most - least)) }} />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+function States({ risk }: { risk: Risk }) {
+  const id = useApp((s) => s.state), hover = useApp((s) => s.hover)
+  const open = risk.states.find((s) => s.id === id)
+  if (id) {
+    const months = open?.months ?? [], peak = Math.max(1, ...months), worst = months.indexOf(Math.max(...months))
+    return (
+      <section className="an-state" key={id} aria-label={id}>
+        <button type="button" className="an-back" onClick={() => setApp({ state: null })}>All states</button>
+        <h2>{id}</h2>
+        {!open ? <p className="an-verdict">There are no policies here in the demo data.</p> : (
+          <>
+            <p className="an-figure"><strong>{rupees(open.rate)}</strong><span>paid out in claims for every ₹100 of premium</span></p>
+            <p className="an-verdict">{verdict(open, risk.rate)}</p>
+            <div className="an-months" role="img" aria-label={`Claims paid by month. ${open.month} is the worst.`}>
+              {months.map((m, i) => <i key={i} data-on={i === worst || undefined} style={{ height: `${Math.max(3, (m / peak) * 100)}%` }}><span>{i === worst || ((i === 0 || i === 11) && Math.abs(i - worst) > 1) ? MONTHS[i] : ''}</span></i>)}
+            </div>
+            <p>{open.month} is the worst month.{open.vehicle && ` ${VEHICLE_NAME[open.vehicle]} cost the most to cover here.`}</p>
+            {open.weather && <p>{open.weather[0].toUpperCase() + open.weather.slice(1)} is the costliest weather, behind {Math.round(open.weatherShare * 100)}% of what was paid.</p>}
+          </>
+        )}
+      </section>
+    )
+  }
+  const first = risk.states[0], second = risk.states[1]
+  return (
+    <section className="an-states" aria-label="States, most expensive first">
+      <h2>Where claims run highest</h2>
+      <p className="an-verdict">
+        {first.id} leads at {rupees(first.rate)}{first.rate - second.rate <= 3 ? `, though ${second.id} is too close to call` : ''}. Higher hills and more grains mean more paid out.
+      </p>
+      <ol>
+        {risk.states.map((s) => (
+          <li key={s.id}>
+            <button type="button" data-on={hover === s.id || undefined} onClick={() => setApp({ state: s.id, hover: null })} onMouseEnter={() => setApp({ hover: s.id })} onMouseLeave={() => setApp({ hover: null })}>
+              <i style={{ background: danger(stateDanger(s.rate, risk.states)) }} />
+              <span>{s.id}</span>
+              <b>{rupees(s.rate)}</b>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className="an-note">No state reaches the ₹100 break-even line. The flat states have no policies in the demo data.</p>
+    </section>
+  )
+}
+
+function Finder({ risk, go }: { risk: Risk; go: (t: Target) => void }) {
+  const [q, setQ] = useState(''), [miss, setMiss] = useState(false)
+  return (
+    <form
+      className="an-find" role="search"
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!q.trim()) return
+        const t = await find(q, risk)
+        setMiss(!t)
+        if (t) { go(t); setQ(''); (document.activeElement as HTMLElement | null)?.blur() }
+      }}
+    >
+      <input value={q} onChange={(e) => { setQ(e.target.value); setMiss(false) }} placeholder="Find women 30, vans, Kerala" aria-label="Find an age, a vehicle or a state" />
+      {miss && <p role="status">Nothing matches that. Try an age, a vehicle or a state.</p>}
+    </form>
+  )
 }
 
 export default function AnalyticsApp() {
-  const data = useApp((a) => a.data)
-  const mode = useApp((a) => a.mode)
-  const sky = useApp((a) => a.sky)
-  const tod = useApp((a) => a.tod)
-  const [error, setError] = useState('')
+  const risk = useApp((s) => s.risk), failed = useApp((s) => s.failed), ready = useApp((s) => s.ready), part = useApp((s) => s.part)
+  const person = useApp((s) => s.person), shownPerson = useApp((s) => s.shownPerson), vehicle = useApp((s) => s.vehicle), shownVehicle = useApp((s) => s.shownVehicle)
+  const hover = useApp((s) => s.hover), state = useApp((s) => s.state)
+  const [chapter, setChapter] = useState<Chapter>(() => chapterAt(story.t))
+  const [dark, setDark] = useState(false)
+  const scroller = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null)
 
-  useEffect(() => { loadAgg().then((d) => setApp({ data: d })).catch((e) => setError(String(e))) }, [])
+  useEffect(() => { if (!risk) loadRisk().then((r) => setApp({ risk: r })).catch(() => setApp({ failed: 'The figures could not be loaded. Check your connection and reload the page.' })) }, [risk])
 
-  // Keyboard: arrows move the selection, space splits / plays, W and T cycle weather and time.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return
-      const a = getApp(); if (!a.data) return
-      const n = a.data.agg.bands.length
-      const k = e.key.toLowerCase()
-      if (k === '1') setApp({ mode: 'people' }); else if (k === '2') setApp({ mode: 'car' }); else if (k === '3') setApp({ mode: 'map' })
-      else if (k === 'w') setApp({ sky: SKIES[(SKIES.indexOf(a.sky) + 1) % SKIES.length] })
-      else if (k === 't') setApp({ tod: TODS[(TODS.indexOf(a.tod) + 1) % TODS.length] })
-      else if (k === 'arrowright' || k === 'd') { if (a.mode === 'people') setApp({ band: (a.band + 1) % n }); else if (a.mode === 'car') setApp({ body: (a.body + 1) % VEHICLES.length }); else setApp({ month: (a.month + 1) % 12, autoplay: false, allYear: false }) }
-      else if (k === 'arrowleft' || k === 'a') { if (a.mode === 'people') setApp({ band: (a.band + n - 1) % n }); else if (a.mode === 'car') setApp({ body: (a.body + VEHICLES.length - 1) % VEHICLES.length }); else setApp({ month: (a.month + 11) % 12, autoplay: false, allYear: false }) }
-      else if (k === ' ') { e.preventDefault(); if (a.mode === 'car') setApp({ split: !a.split }); else if (a.mode === 'map') setApp({ autoplay: !a.autoplay }) }
-      else if (k === 'g' && a.mode === 'people') setApp({ gender: a.gender === 'M' ? 'F' : 'M' })
-      else if (k === 'm' && a.mode === 'people') { const o: Metric[] = ['frequency', 'severity', 'cost']; setApp({ metric: o[(o.indexOf(a.metric) + 1) % 3] }) }
-      else if (k === 'enter') handOff()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const el = scroller.current!
+    const read = () => { story.target = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight) }
+    el.scrollTop = 0
+    story.t = story.target = 0
+    // Coming back from another page builds the scene afresh.
+    Object.assign(boot, { person: false, vehicle: false, land: false, frames: 10, waited: 0 })
+    setApp({ ready: false, shownPerson: null, shownVehicle: null, hover: null, state: null })
+    el.addEventListener('scroll', read, { passive: true })
+    window.addEventListener('resize', read)
+    const title = document.title
+    document.title = 'GoMoto analytics'
+    return () => { el.removeEventListener('scroll', read); window.removeEventListener('resize', read); document.title = title }
   }, [])
 
-  if (error) return <div className="grid h-full place-items-center bg-black p-8 text-center text-white/80">Could not load the analytics data. Run <code className="mx-1 rounded bg-white/10 px-1">node scripts/build-analytics.mjs</code> first.<br />{error}</div>
-
-  return (
-    <div className="relative h-full w-full overflow-hidden bg-black text-white" style={{ fontFamily: 'var(--font-ui)' }}>
-      <Suspense fallback={null}><Scene /></Suspense>
-      {!data && <div className="absolute inset-0 grid place-items-center bg-black text-white/70">Loading the data…</div>}
-      {data && <>
-        <TopBar mode={mode} />
-        <Controls />
-        <Insight key={`${mode}`} />
-        <Legend mode={mode} />
-        <div className="pointer-events-none absolute bottom-3 right-4 hidden text-[11px] text-white/45 md:block">Arrow keys: next · Space: split / play · W weather · T time · 1 2 3 pieces · Enter: drill in</div>
-      </>}
-      <span className="sr-only" aria-live="polite">{`${mode} view, ${sky}, ${tod}`}</span>
-    </div>
-  )
-}
-
-/** One click jumps to the cars of whoever or wherever is selected. */
-function handOff() {
-  const a = getApp(); if (!a.data) return
-  const agg = a.data.agg
-  if (a.mode === 'people') { const key = `${agg.bands[a.band]}|${a.gender}`; setApp({ mode: 'car', body: Math.max(0, VEHICLES.indexOf(topBody(agg, key) as (typeof VEHICLES)[number])) }) }
-  else if (a.mode === 'map' && a.state) setApp({ mode: 'car', body: Math.max(0, VEHICLES.indexOf(topBody(agg, a.state) as (typeof VEHICLES)[number])) })
-}
-
-function TopBar({ mode }: { mode: Mode }) {
-  return (
-    <div className="pointer-events-none absolute left-0 right-0 top-0 flex items-start justify-between p-4">
-      <div className="pointer-events-auto flex items-center gap-3">
-        <Link to="/dashboard" className="rounded-full border border-white/25 bg-black/35 px-3 py-1.5 text-[13px] text-white/85 hover:border-white/60">← Dashboard</Link>
-        <Glass className="flex p-1">
-          {MODES.map((m) => (
-            <button key={m.id} type="button" onClick={() => setApp({ mode: m.id })} aria-pressed={mode === m.id}
-              className={`rounded-lg px-4 py-1.5 text-left transition-colors ${mode === m.id ? 'bg-white text-black' : 'text-white/80 hover:bg-white/10'}`}>
-              <div className="text-sm font-semibold leading-tight">{m.label}</div>
-              <div className={`text-[11px] leading-tight ${mode === m.id ? 'text-black/60' : 'text-white/50'}`}>{m.hint}</div>
-            </button>
-          ))}
-        </Glass>
-      </div>
-      <Headline />
-    </div>
-  )
-}
-
-function Headline() {
-  const mode = useApp((a) => a.mode), gender = useApp((a) => a.gender), band = useApp((a) => a.band), body = useApp((a) => a.body), month = useApp((a) => a.month), allYear = useApp((a) => a.allYear), data = useApp((a) => a.data)
-  const sky = useApp((a) => a.sky), tod = useApp((a) => a.tod), state = useApp((a) => a.state)
-  const cond = sky === 'clear' && tod === 'day' ? '' : `${SKY_LABEL[sky]} · ${tod}`
-  const main = mode === 'people' ? `${gender === 'M' ? 'Men' : 'Women'}, ${data?.agg.bands[band]}` : mode === 'car' ? BODY_LABEL[VEHICLES[body]] : allYear ? 'All year' : MONTHS[month]
-  return (
-    <div className="text-right drop-shadow-[0_2px_8px_rgba(0,0,0,0.8)]">
-      <div className="text-3xl font-semibold tracking-tight">{main}</div>
-      <div className="text-sm text-white/70">{[cond, mode === 'map' && state ? state : ''].filter(Boolean).join(' · ') || 'All weather, any time'}</div>
-    </div>
-  )
-}
-
-function Controls() {
-  const mode = useApp((a) => a.mode), sky = useApp((a) => a.sky), tod = useApp((a) => a.tod)
-  const gender = useApp((a) => a.gender), metric = useApp((a) => a.metric), split = useApp((a) => a.split)
-  const month = useApp((a) => a.month), allYear = useApp((a) => a.allYear), autoplay = useApp((a) => a.autoplay)
-  const body = useApp((a) => a.body), band = useApp((a) => a.band), state = useApp((a) => a.state), data = useApp((a) => a.data)!
-  const n = data.agg.bands.length
-  return (
-    <div className="absolute bottom-10 left-0 right-0 flex flex-col items-center gap-2 px-4">
-      {mode === 'people' && (
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Chip onClick={() => setApp({ band: (band + n - 1) % n })} title="Previous">◀</Chip>
-          <Chip on={gender === 'M'} onClick={() => setApp({ gender: 'M' as Gender })}>Men</Chip>
-          <Chip on={gender === 'F'} onClick={() => setApp({ gender: 'F' as Gender })}>Women</Chip>
-          <Chip onClick={() => setApp({ band: (band + 1) % n })} title="Next">▶</Chip>
-          <span className="mx-1 h-5 w-px bg-white/25" />
-          {METRICS.map((m) => <Chip key={m.id} on={metric === m.id && sky === 'clear' && tod === 'day'} onClick={() => setApp({ metric: m.id, sky: 'clear', tod: 'day' })}>{m.label}</Chip>)}
-          <span className="mx-1 h-5 w-px bg-white/25" />
-          <Chip onClick={handOff}>Their cars →</Chip>
-        </div>
-      )}
-      {mode === 'car' && (
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Chip onClick={() => setApp({ body: (body + VEHICLES.length - 1) % VEHICLES.length })}>◀</Chip>
-          {VEHICLES.map((v, i) => <Chip key={v} on={body === i} onClick={() => setApp({ body: i })}>{BODY_LABEL[v].split(' ')[0]}</Chip>)}
-          <Chip onClick={() => setApp({ body: (body + 1) % VEHICLES.length })}>▶</Chip>
-          <span className="mx-1 h-5 w-px bg-white/25" />
-          <Chip on={split} onClick={() => setApp({ split: !split })}>{split ? 'Put back together' : 'Split apart'}</Chip>
-        </div>
-      )}
-      {mode === 'map' && (
-        <div className="flex flex-wrap items-center justify-center gap-1.5">
-          <Chip on={autoplay && !allYear} onClick={() => setApp({ autoplay: !autoplay, allYear: false })}>{autoplay && !allYear ? 'Pause' : 'Play'}</Chip>
-          {MONTHS.map((m, i) => <Chip key={m} on={!allYear && month === i} onClick={() => setApp({ month: i, allYear: false, autoplay: false })}>{m.slice(0, 3)}</Chip>)}
-          <Chip on={allYear} onClick={() => setApp({ allYear: !allYear })}>All year</Chip>
-          {state && <Chip onClick={handOff}>{state} cars →</Chip>}
-        </div>
-      )}
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {SKIES.map((s) => <Chip key={s} on={sky === s} onClick={() => setApp({ sky: s })}>{SKY_LABEL[s]}</Chip>)}
-        <span className="mx-1 h-5 w-px bg-white/25" />
-        {TODS.map((t) => <Chip key={t} on={tod === t} onClick={() => setApp({ tod: t })}>{t[0].toUpperCase() + t.slice(1)}</Chip>)}
-      </div>
-    </div>
-  )
-}
-
-function Legend({ mode }: { mode: Mode }) {
-  const stops = useMemo(() => Array.from({ length: 8 }, (_, i) => thermal(i / 7).map((v) => Math.round(v * 255)).join(',')), [])
-  const split = useApp((a) => a.split)
-  if (mode === 'car' && split) return (
-    <Glass className="absolute left-4 top-24 w-48 p-3 text-xs">
-      <div className="mb-1.5 text-white/80">Share of claim cost</div>
-      <div className="h-2.5 rounded-full" style={{ background: `linear-gradient(90deg, ${stops.map((c) => `rgb(${c})`).join(',')})` }} />
-      <div className="mt-1 flex justify-between text-white/55"><span>low</span><span>high</span></div>
-    </Glass>
-  )
-  if (mode === 'people') return (
-    <Glass className="absolute left-4 top-24 w-48 p-3 text-xs">
-      <div className="mb-1.5 text-white/80">Spotlight = risk</div>
-      <div className="h-2.5 rounded-full" style={{ background: 'linear-gradient(90deg, rgb(31,217,128), rgb(255,184,20), rgb(255,20,26))' }} />
-      <div className="mt-1 flex justify-between text-white/55"><span>low</span><span>high</span></div>
-    </Glass>
-  )
-  if (mode === 'map') return (
-    <Glass className="absolute left-4 top-24 w-56 p-3 text-xs text-white/75">
-      <div className="mb-1 font-medium text-white/90">Reservoir = claims paid ÷ premium</div>
-      <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-sm bg-[#0e6fa8]" /> filling</div>
-      <div className="flex items-center gap-2"><span className="inline-block h-3 w-3 rounded-sm bg-[#ff3b2a]" /> overflow: paid more than collected</div>
-    </Glass>
-  )
-  return null
-}
-
-function Insight() {
-  const data = useApp((a) => a.data)!
-  const mode = useApp((a) => a.mode), sky = useApp((a) => a.sky), tod = useApp((a) => a.tod), gender = useApp((a) => a.gender), band = useApp((a) => a.band)
-  const metric = useApp((a) => a.metric), body = useApp((a) => a.body), month = useApp((a) => a.month), allYear = useApp((a) => a.allYear), state = useApp((a) => a.state)
-  const [ins, setIns] = useState<Insight | null>(null)
-  const [open, setOpen] = useState(true)
-  const [q, setQ] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [note, setNote] = useState('')
-  const states = useMemo(() => data.geo.map((g) => g.name).filter((n) => (data.agg.premium[n] ?? 0) > 0), [data])
+  /** The menu cuts to a chapter through a short blackout instead of replaying everything in between. */
+  const cutTo = useCallback((c: Chapter) => {
+    const el = scroller.current!
+    setDark(true)
+    window.setTimeout(() => {
+      el.scrollTop = CHAPTERS[c] * (el.scrollHeight - el.clientHeight)
+      story.t = story.target = CHAPTERS[c]
+      window.setTimeout(() => setDark(false), 90)
+    }, 260)
+  }, [])
+  const go = useCallback((t: Target) => {
+    if ('person' in t) setApp({ person: t.person })
+    else if ('vehicle' in t) setApp({ vehicle: t.vehicle, part: null })
+    else setApp({ state: t.state, hover: null })
+    const c: Chapter = 'person' in t ? 'people' : 'vehicle' in t ? 'vehicles' : 'states'
+    const w = c === 'people' ? wordsAt('person') : c === 'vehicles' ? wordsAt('vehicle') : wordsAt('states')
+    if (w < 0.9) cutTo(c)
+  }, [cutTo])
 
   useEffect(() => {
-    let live = true
-    const id = setTimeout(() => { getInsight(data.agg, getApp()).then((r) => { if (live) setIns(r) }) }, 250)
-    return () => { live = false; clearTimeout(id) }
-  }, [data, mode, sky, tod, gender, band, metric, body, month, allYear, state])
+    const key = (e: KeyboardEvent) => {
+      const r = getApp().risk
+      if (!r || (e.target as HTMLElement).closest('input')) return
+      if (e.key === 'Escape') setApp({ state: null })
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+      if (!d) return
+      if (wordsAt('person') > 0.5) stepPerson(d)
+      else if (wordsAt('vehicle') > 0.5) stepVehicle(r, d)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
 
-  const ask = useCallback(async () => {
-    if (!q.trim()) return
-    setBusy(true); setNote('')
-    const r = await askData(data.agg, q, getApp(), states)
-    applyConfig(r.cfg); setNote(`Showing: ${r.cfg.mode}${r.source === 'gemini' ? ' (Gemini)' : ''}`); setBusy(false)
-  }, [q, data, states])
+  // Every frame: fade the words, turn the ink from light to dark, and keep the labels on their parts.
+  const onFrame = useCallback(({ project, studio, anchors, spot }: FrameInfo) => {
+    const el = page.current
+    if (!el) return
+    el.style.setProperty('--studio', `${(studio * 100).toFixed(1)}%`)
+    el.querySelectorAll<HTMLElement>('[data-words]').forEach((n) => {
+      const o = wordsAt(n.dataset.words as Words), s = o.toFixed(3)
+      if (n.style.opacity === s) return
+      n.style.opacity = s
+      n.style.visibility = o < 0.01 ? 'hidden' : 'visible'
+      n.inert = o < 0.5
+    })
+    setChapter((c) => (c === chapterAt(story.t) ? c : chapterAt(story.t)))
+
+    const on = wordsAt('parts'), taken: number[] = [], middle = el.clientWidth / 2
+    el.querySelectorAll<HTMLElement>('.an-tag').forEach((n, i) => {
+      const a = anchors[i], line = n.previousElementSibling as HTMLElement
+      const show = a && on > 0.01 ? on : 0
+      n.style.opacity = line.style.opacity = `${show}`
+      if (!a || !show) return
+      const row = getApp().risk!.vehicles.find((v) => v.id === getApp().shownVehicle)!.parts.find((p) => p.part === a.part)!
+      const text = `${partName(a.part)} ${Math.round(row.share * 100)}%`
+      if (n.textContent !== text) n.textContent = text
+      const p = project(a.at), left = p.x < middle - el.clientWidth * 0.07
+      const wide = n.offsetWidth + 16
+      // Labels rise above their part, unless that would put them on the arrow at the edge.
+      const low = left && el.clientWidth > 820 && p.x - 64 - wide < el.clientWidth * 0.14 && Math.abs(p.y - 54 - el.clientHeight * 0.39) < 60
+      let y = p.y + (low ? 60 : -54)
+      while (taken.some((t) => Math.abs(t - y) < 34)) y += low ? 34 : -34
+      taken.push(y)
+      const x = low ? Math.max(wide, p.x + 20) : left ? Math.max(wide, p.x - 64) : Math.min(el.clientWidth - wide, p.x + 64)
+      n.style.transform = `translate(${x}px, ${y}px) translate(${left ? '-100%' : '0'}, -50%)`
+      const dx = x - p.x, dy = y - p.y
+      line.style.width = `${Math.hypot(dx, dy)}px`
+      line.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${Math.atan2(dy, dx)}rad)`
+    })
+    const pin = el.querySelector<HTMLElement>('.an-pin')
+    if (pin) { const p = project(spot); pin.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)` }
+  }, [])
+
+  const p = risk?.people.find((x) => x.id === (shownPerson ?? person)), v = risk?.vehicles.find((x) => x.id === (shownVehicle ?? vehicle))
+  const gender = person.split('|')[0]
+  const ages = useMemo<Bar[]>(() => (risk ? BANDS.map((b) => { const g = risk.people.find((x) => x.id === `${gender}|${b}`)!; return { id: g.id, label: b.split('-')[0], name: personName(g), group: g } }) : []), [risk, gender])
+  const types = useMemo<Bar[]>(() => (risk ? risk.vehicles.map((g) => ({ id: g.id, label: '', name: VEHICLE_NAME[g.id], group: g })) : []), [risk])
+  const near = (list: string[], at: string, d: number) => list[(list.indexOf(at) + d + list.length) % list.length]
+  const bandAt = (d: number) => near(BANDS, person.split('|')[1], d).replace('-', ' to ')
+  const typeAt = (d: number) => (risk ? VEHICLE_NAME[near(risk.vehicles.map((x) => x.id), vehicle, d)] : '')
+  const pinned = risk && (hover ?? state ?? risk.states[0].id), pinnedRow = risk?.states.find((s) => s.id === pinned)
 
   return (
-    <div className="pointer-events-auto absolute right-4 top-28 w-[340px] max-w-[calc(100vw-2rem)]">
-      <Glass className="p-3.5">
-        <button type="button" onClick={() => setOpen(!open)} className="flex w-full items-center justify-between text-left text-[11px] uppercase tracking-wider text-white/55">
-          <span>Insight {ins ? `· ${ins.source === 'gemini' ? 'Gemini' : 'built-in'}` : ''}</span><span>{open ? '–' : '+'}</span>
-        </button>
-        {open && ins && (
-          <div className="mt-2">
-            <div className="text-[15px] font-semibold leading-snug">{ins.headline}</div>
-            <div className="mt-1.5 text-[13px] leading-snug text-white/70">{ins.evidence}</div>
-            <div className="mt-2 flex gap-2 text-[11px]"><span className="rounded bg-white/10 px-2 py-0.5">{ins.factor}</span><span className="rounded bg-white/10 px-2 py-0.5">{ins.segment}</span></div>
+    <div className="an" ref={scroller} tabIndex={-1}>
+      <div className="an-track" style={{ height: `${PAGES * 100}vh` }}>
+        <div className="an-page" ref={page}>
+          <Suspense fallback={null}>{risk && <Stage onFrame={onFrame} />}</Suspense>
+
+          <div className="an-labels" aria-hidden>
+            {[0, 1, 2].map((i) => <div key={i}><i className="an-lead" /><span className="an-tag" data-first={(i === 0 && !part) || undefined} /></div>)}
+            <div data-words="states"><span className="an-pin">{pinned}{pinnedRow ? <b>{rupees(pinnedRow.rate)}</b> : <b>No data</b>}</span></div>
           </div>
-        )}
-        {open && (
-          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); void ask() }}>
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask: SUVs in hail, women 25 at night…" aria-label="Ask your data"
-              className="min-w-0 flex-1 rounded-lg border border-white/20 bg-black/40 px-3 py-1.5 text-[13px] text-white outline-none placeholder:text-white/35 focus:border-white/60" />
-            <button type="submit" disabled={busy} className="rounded-lg bg-white px-3 py-1.5 text-[13px] font-semibold text-black disabled:opacity-50">{busy ? '…' : 'Show'}</button>
-          </form>
-        )}
-        {open && note && <div className="mt-1.5 text-[11px] text-white/50">{note}{!hasKey ? ' · set VITE_GEMINI_API_KEY for Gemini' : ''}</div>}
-      </Glass>
+
+          <header className="an-top">
+            <Link to="/" className="an-logo">GoMoto</Link>
+            <nav aria-label="Chapters">
+              {MENU.map(([id, label]) => <button key={id} type="button" aria-current={chapter === id || undefined} onClick={() => cutTo(id)}>{label}</button>)}
+            </nav>
+            <div className="an-tools">
+              {risk && <Finder risk={risk} go={go} />}
+              <Link to="/dashboard">Dashboard</Link>
+            </div>
+          </header>
+
+          {risk && p && v && (
+            <>
+              <div className="an-intro" data-words="intro">
+                <h1>Who costs the most to insure?</h1>
+                <p>{risk.policies.toLocaleString('en-IN')} demo policies, measured one way: how much is paid out in claims for every ₹100 of premium.</p>
+                <p className="an-cue">Scroll to raise the lights</p>
+              </div>
+
+              <div data-words="person">
+                <Arrow side="left" label="Younger" next={bandAt(-1)} onClick={() => stepPerson(-1)} />
+                <Arrow side="right" label="Older" next={bandAt(1)} onClick={() => stepPerson(1)} />
+                <div className="an-left"><Subject name={personName(p)} group={p} average={risk.rate} /></div>
+                <div className="an-right">
+                  <Compare
+                    title="By age" bars={ages} chosen={person} onPick={(id) => setApp({ person: id })}
+                    aside={
+                      <div className="an-switch" role="group" aria-label="Gender">
+                        {(['M', 'F'] as const).map((g) => <button key={g} type="button" aria-pressed={gender === g} onClick={() => setApp({ person: `${g}|${person.split('|')[1]}` })}>{g === 'M' ? 'Men' : 'Women'}</button>)}
+                      </div>
+                    }
+                  />
+                </div>
+              </div>
+
+              <div data-words="vehicle">
+                <Arrow side="left" label="Previous vehicle" next={typeAt(-1)} onClick={() => stepVehicle(risk, -1)} />
+                <Arrow side="right" label="Next vehicle" next={typeAt(1)} onClick={() => stepVehicle(risk, 1)} />
+                <div className="an-left"><Subject name={VEHICLE_NAME[v.id]} group={v} average={risk.rate} /></div>
+              </div>
+              <div data-words="compare"><div className="an-right"><Compare title="All nine types" bars={types} chosen={vehicle} onPick={(id) => setApp({ vehicle: id, part: null })} /></div></div>
+              <div data-words="parts"><div className="an-right"><Parts risk={risk} id={v.id} /></div></div>
+
+              <div data-words="states">
+                <div className="an-scrim" />
+                <div className="an-right an-right-full"><States risk={risk} /></div>
+                <div className="an-foot">{!state && <span>Drag to turn the map. Click a state to open it.</span>}<Credits /></div>
+              </div>
+            </>
+          )}
+
+          <div className="an-cover" data-on={!ready || dark || undefined} aria-hidden={ready && !dark}>
+            {!ready && <p role="status">{failed ?? 'Setting the stage'}</p>}
+          </div>
+          {failed && ready && <p className="an-failed" role="alert">{failed}</p>}
+        </div>
+      </div>
     </div>
   )
 }
