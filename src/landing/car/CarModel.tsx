@@ -78,6 +78,8 @@ export default function CarModel() {
       if (!mesh.isMesh) return
       mesh.castShadow = true
       mesh.receiveShadow = true
+      // Always drawn, so every part reaches the GPU during the warm-up in Car.tsx.
+      mesh.frustumCulled = false
       const b = new THREE.Box3().setFromObject(mesh)
       const centre = b.getCenter(new THREE.Vector3())
       const id = partFor(mesh, centre)

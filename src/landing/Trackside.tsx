@@ -1,254 +1,281 @@
+import { useTexture } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { crowdFrontTexture, crowdTexture, fenceAlpha } from './textures'
+import { LANDING, natural, useSurface } from './surfaces'
+import { boardTexture, fenceAlpha } from './textures'
 import { D_STOP, ROAD_HALF_WIDTH as W, ribbonGeometry, trackside, wallGeometry } from './track'
 
-// The night sky and the haze on the horizon share one colour with the fog,
-// so distant scenery dissolves into the sky instead of ending at a hard edge.
-export const HAZE = '#16161b'
+/** Evening haze: matches the photographed horizon, so the ground melts into it. */
+export const HAZE = '#8f7a66'
+/** How far the photographed circuit is turned about Y, to put its sun behind the far corner. */
+export const SKY_TURN = 1.159
+/** Exposure of the photographed sky behind the scene. */
+export const SKY_LEVEL = 0.5
 
-// Inside of the corner (negative offsets): barrier, catch fence and the grandstand.
+// Inside of the corner (negative offsets): concrete wall with boards, catch fence.
 const IN_BARRIER = -(W + 6)
-const STAND_FRONT = -(W + 9)
-const STAND_FROM = D_STOP - 48
-const STAND_TO = D_STOP + 30
-const TIERS = 10
-const TREAD = 0.9
-const RISE = 0.72
-// Outside of the corner: past the gravel trap.
+// Outside of the corner: steel rail past the gravel trap.
 const OUT_BARRIER = W + 12
 
-/** Gradient night sky with a faint sodium glow at the horizon and a few stars. Follows the camera. */
+/** The photographed circuit at sunset (sky.webp: top 56% of the panorama). Follows the camera. */
 function Sky() {
   const ref = useRef<THREE.Mesh>(null)
-  const material = useMemo(
-    () =>
-      new THREE.ShaderMaterial({
-        side: THREE.BackSide,
-        depthWrite: false,
-        fog: false,
-        uniforms: {
-          horizon: { value: new THREE.Color(HAZE) },
-          glow: { value: new THREE.Color('#3a2a1c') },
-          zenith: { value: new THREE.Color('#020309') },
-        },
-        vertexShader: /* glsl */ `
-          varying vec3 vDir;
-          void main() {
-            vDir = normalize(position);
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }`,
-        fragmentShader: /* glsl */ `
-          uniform vec3 horizon; uniform vec3 glow; uniform vec3 zenith;
-          varying vec3 vDir;
-          float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
-          void main() {
-            float h = max(vDir.y, 0.0);
-            vec3 col = mix(horizon, zenith, pow(h, 0.45));
-            // City and floodlight glow sitting just above the horizon.
-            col += glow * exp(-h * 14.0) * 0.55;
-            // Sparse stars, only high in the sky.
-            float s = step(0.9975, hash(floor(vDir * 380.0))) * smoothstep(0.25, 0.6, h);
-            col += vec3(s * 0.5);
-            gl_FragColor = vec4(col, 1.0);
-            #include <colorspace_fragment>
-          }`,
-      }),
-    [],
-  )
+  const map = useTexture(`${LANDING}sky.webp`)
+  const material = useMemo(() => {
+    const t = map.clone()
+    t.wrapS = THREE.RepeatWrapping
+    t.generateMipmaps = false
+    t.minFilter = THREE.LinearFilter
+    t.needsUpdate = true
+    return new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
+      uniforms: { map: { value: t }, turn: { value: SKY_TURN }, level: { value: SKY_LEVEL } },
+      vertexShader: /* glsl */ `
+        varying vec3 vDir;
+        void main() {
+          vDir = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D map; uniform float turn; uniform float level;
+        varying vec3 vDir;
+        void main() {
+          vec3 d = normalize(vDir);
+          float v = 0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265;
+          vec2 uv = vec2((atan(d.z, d.x) + turn) / 6.2831853 + 0.5, 1.0 - min(v / 0.56, 0.999));
+          // Undo the encoding in scripts/prepare-landing-assets.mjs.
+          vec3 c = pow(texture2D(map, uv).rgb, vec3(2.2));
+          gl_FragColor = vec4(min(c / max(1.0 - c, 0.02), 24.0) * level, 1.0);
+        }`,
+    })
+  }, [map])
   useFrame(({ camera }) => ref.current?.position.copy(camera.position))
   return (
     <mesh ref={ref} material={material} renderOrder={-1} frustumCulled={false}>
-      <sphereGeometry args={[300, 32, 16]} />
+      <sphereGeometry args={[500, 64, 32]} />
     </mesh>
   )
 }
 
-/** Concrete barrier wall with a top cap. */
-function Barrier({ offset, from = 0, to }: { offset: number; from?: number; to?: number }) {
-  const geo = useMemo(() => {
-    // Precast concrete blocks: slightly different shades show the joints.
-    const colors = { length: 3, a: new THREE.Color('#9b9ea4'), b: new THREE.Color('#8f9298') }
-    const back = offset + Math.sign(offset) * 0.7
-    return {
-      front: wallGeometry(offset, 0, 1.05, { step: 3, from, to, colors }),
-      back: wallGeometry(back, 0, 1.05, { step: 2, from, to }),
-      top: ribbonGeometry(offset, back, { y: 1.05, step: 2, from, to }),
-    }
-  }, [offset, from, to])
-  return (
-    <group>
-      <mesh geometry={geo.front} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.9} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={geo.back}>
-        <meshStandardMaterial color="#26262a" roughness={0.8} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={geo.top}>
-        <meshStandardMaterial color="#3a3a40" roughness={0.7} side={THREE.DoubleSide} />
-      </mesh>
-    </group>
-  )
-}
+const wallShader = natural(3, 0.45)
 
-/** Chain-link catch fence on posts, above the barrier. */
-function CatchFence({ offset, from, to }: { offset: number; from: number; to: number }) {
-  const geo = useMemo(() => wallGeometry(offset, 1.05, 4.6, { step: 1, from, to, tile: 0.18 }), [offset, from, to])
-  const alpha = useMemo(() => {
-    const t = fenceAlpha().clone()
-    t.repeat.set(1, 3.55 / 0.18)
+/** Precast concrete wall carrying printed advertising boards. */
+function BoardWall({ offset }: { offset: number }) {
+  const front = useSurface('concrete', 1 / 3, 0.4)
+  const boards = useMemo(() => {
+    const t = boardTexture().clone()
+    t.repeat.set(-1 / 12, 1) // distance runs right to left as seen from the track
     t.needsUpdate = true
     return t
   }, [])
-  const posts = useMemo(() => {
-    const out: THREE.Vector3[] = []
-    for (let d = from; d <= to; d += 5) out.push(trackside(d, offset).position)
-    return out
-  }, [offset, from, to])
+  const geo = useMemo(() => {
+    const back = offset + Math.sign(offset) * 0.45
+    return {
+      front: wallGeometry(offset, 0, 1.05),
+      boards: wallGeometry(offset - Math.sign(offset) * 0.03, 0.1, 0.95),
+      back: wallGeometry(back, 0, 1.05, { step: 2 }),
+      top: ribbonGeometry(offset, back, { y: 1.05, step: 1, tile: 3 }),
+    }
+  }, [offset])
+  return (
+    <group>
+      {[geo.front, geo.back, geo.top].map((g, i) => (
+        <mesh key={i} geometry={g} castShadow receiveShadow>
+          <meshStandardMaterial {...front} color="#c4beb4" side={THREE.DoubleSide} onBeforeCompile={wallShader} />
+        </mesh>
+      ))}
+      <mesh geometry={geo.boards} receiveShadow>
+        <meshStandardMaterial map={boards} roughness={0.55} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  )
+}
+
+/** Instances of one shape standing along the track. */
+function Row({ from, to, every, offset, y, children }: { from: number; to: number; every: number; offset: number; y: number; children: React.ReactNode }) {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const count = Math.floor((to - from) / every) + 1
+  useLayoutEffect(() => {
+    const o = new THREE.Object3D()
+    for (let i = 0; i < count; i++) {
+      const { position, facing } = trackside(from + i * every, offset)
+      o.position.set(position.x, y, position.z)
+      o.rotation.y = facing
+      o.updateMatrix()
+      ref.current!.setMatrixAt(i, o.matrix)
+    }
+    ref.current!.instanceMatrix.needsUpdate = true
+  }, [count, every, from, offset, y])
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, count]} castShadow receiveShadow frustumCulled={false}>
+      {children}
+    </instancedMesh>
+  )
+}
+
+/** Chain-link catch fence on steel posts, with tension cables, above the wall. */
+function CatchFence({ offset, from, to }: { offset: number; from: number; to: number }) {
+  const geo = useMemo(() => wallGeometry(offset, 1.05, 4.2, { from, to }), [offset, from, to])
+  const cables = useMemo(() => [1.6, 2.4, 3.2, 4.15].map((y) => wallGeometry(offset + 0.02, y, y + 0.022, { from, to })), [offset, from, to])
+  const alpha = useMemo(() => {
+    const t = fenceAlpha().clone()
+    t.repeat.set(1 / 0.12, 3.15 / 0.12)
+    t.needsUpdate = true
+    return t
+  }, [])
   return (
     <group>
       <mesh geometry={geo}>
-        <meshStandardMaterial color="#9aa0a8" metalness={0.6} roughness={0.4} alphaMap={alpha} alphaTest={0.5} side={THREE.DoubleSide} />
+        {/* Blended, not cut out: distant mesh turns to a faint veil, as it does in a photo. */}
+        <meshStandardMaterial color="#8d8f91" metalness={0.7} roughness={0.45} alphaMap={alpha} transparent opacity={0.75} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
-      {posts.map((p, i) => (
-        <mesh key={i} position={[p.x, 2.3, p.z]} castShadow>
-          <cylinderGeometry args={[0.05, 0.05, 4.6, 6]} />
-          <meshStandardMaterial color="#6b7078" metalness={0.7} roughness={0.4} />
+      {cables.map((g, i) => (
+        <mesh key={i} geometry={g}>
+          <meshStandardMaterial color="#77797b" metalness={0.8} roughness={0.4} side={THREE.DoubleSide} />
         </mesh>
       ))}
+      <Row from={from} to={to} every={4} offset={offset - 0.08} y={2.15}>
+        <boxGeometry args={[0.09, 4.3, 0.12]} />
+        <meshStandardMaterial color="#7c7f82" metalness={0.75} roughness={0.5} />
+      </Row>
     </group>
   )
 }
 
-/** A lighting tower: lattice-free pole and a bank of lamps aimed down at the track. */
-function Floodlight({ d, offset }: { d: number; offset: number }) {
+/** Three-high galvanised steel guard rail (Armco). */
+function SteelRail({ offset }: { offset: number }) {
+  const rails = useMemo(() => {
+    // The W-shaped section of one beam: [height, how far it bulges towards the track].
+    const profile = [[0, 0], [0.06, 0.07], [0.12, 0.07], [0.155, 0.015], [0.19, 0.07], [0.25, 0.07], [0.31, 0]]
+    const positions: THREE.BufferGeometry[] = []
+    for (const base of [0.12, 0.47, 0.82])
+      for (let i = 0; i + 1 < profile.length; i++) {
+        const [y0, b0] = profile[i]
+        const [y1, b1] = profile[i + 1]
+        const g = wallGeometry(offset, base + y0, base + y1, { from: D_STOP - 130, to: D_STOP + 75 })
+        // Push the two edges towards the track (normals point left); vertices alternate bottom, top.
+        const pos = g.getAttribute('position')
+        const nor = g.getAttribute('normal')
+        for (let v = 0; v < pos.count; v++) {
+          const b = (v % 2 ? b1 : b0) * -Math.sign(offset)
+          pos.setXYZ(v, pos.getX(v) + nor.getX(v) * b, pos.getY(v), pos.getZ(v) + nor.getZ(v) * b)
+        }
+        g.computeVertexNormals()
+        positions.push(g)
+      }
+    return positions
+  }, [offset])
+  return (
+    <group>
+      {rails.map((g, i) => (
+        <mesh key={i} geometry={g} castShadow receiveShadow>
+          <meshStandardMaterial color="#a3a5a6" metalness={0.85} roughness={0.48} side={THREE.DoubleSide} onBeforeCompile={wallShader} />
+        </mesh>
+      ))}
+      <Row from={D_STOP - 130} to={D_STOP + 75} every={2} offset={offset + Math.sign(offset) * 0.1} y={0.6}>
+        <boxGeometry args={[0.12, 1.2, 0.1]} />
+        <meshStandardMaterial color="#6d6f70" metalness={0.7} roughness={0.6} />
+      </Row>
+    </group>
+  )
+}
+
+/** Lighting mast, unlit at this hour. */
+function Mast({ d, offset }: { d: number; offset: number }) {
   const { position, facing } = useMemo(() => trackside(d, offset), [d, offset])
   return (
     <group position={position} rotation-y={facing}>
-      <mesh position-y={8} castShadow>
-        <cylinderGeometry args={[0.16, 0.26, 16, 10]} />
-        <meshStandardMaterial color="#5b6068" metalness={0.6} roughness={0.5} />
+      <mesh position-y={9} castShadow>
+        <cylinderGeometry args={[0.1, 0.24, 18, 12]} />
+        <meshStandardMaterial color="#7b7e80" metalness={0.7} roughness={0.5} />
       </mesh>
-      <group position={[0, 16.2, 0.3]} rotation-x={0.45}>
-        <mesh>
-          <boxGeometry args={[3.4, 1.7, 0.35]} />
-          <meshStandardMaterial color="#2a2d33" metalness={0.5} roughness={0.6} />
+      {[-1.2, -0.4, 0.4, 1.2].map((x) => (
+        <mesh key={x} position={[x, 18, 0.2]} rotation-x={0.6}>
+          <boxGeometry args={[0.6, 0.45, 0.25]} />
+          <meshStandardMaterial color="#3a3c3e" metalness={0.6} roughness={0.5} />
         </mesh>
-        {/* Lamp faces: bright enough to bloom */}
-        {[-1.1, 0, 1.1].map((x) =>
-          [-0.4, 0.4].map((y) => (
-            <mesh key={`${x}${y}`} position={[x, y, 0.18]}>
-              <planeGeometry args={[0.9, 0.6]} />
-              <meshStandardMaterial color="#000" emissive="#fff3dc" emissiveIntensity={9} toneMapped={false} />
-            </mesh>
-          )),
-        )}
-      </group>
+      ))}
+      <mesh position={[0, 17.8, 0]}>
+        <boxGeometry args={[3, 0.1, 0.1]} />
+        <meshStandardMaterial color="#5a5c5e" metalness={0.7} roughness={0.5} />
+      </mesh>
     </group>
   )
 }
 
-/** Covered grandstand following the inside of the corner. */
-function Grandstand() {
-  const crowd = useCrowd()
-  const geo = useMemo(() => {
-    const treads: THREE.BufferGeometry[] = []
-    const risers: THREE.BufferGeometry[] = []
-    const opts = { from: STAND_FROM, to: STAND_TO, step: 1 }
-    for (let k = 0; k < TIERS; k++) {
-      const o = STAND_FRONT - k * TREAD
-      const y = 1 + k * RISE
-      risers.push(wallGeometry(o, y - RISE, y, opts))
-      treads.push(ribbonGeometry(o, o - TREAD, { ...opts, y }))
+/** Blades seen from behind keep their upward lighting (three flips it, turning them black). */
+const bladeShader = (shader: THREE.WebGLProgramParametersWithUniforms) => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);')
+}
+
+const TUFTS = 22000
+const BLADES = 7
+
+/** Real blades where the camera can see the verge side-on; beyond that the scan carries it. */
+function Grass() {
+  const ref = useRef<THREE.InstancedMesh>(null)
+  const geometry = useMemo(() => {
+    const pos: number[] = []
+    const col: number[] = []
+    const nor: number[] = []
+    for (let i = 0; i < BLADES; i++) {
+      const a = (i / BLADES) * Math.PI * 2 + (i % 3) * 0.4
+      const r = 0.02 + (i % 4) * 0.018
+      const x = Math.cos(a * 1.7) * r
+      const z = Math.sin(a * 1.7) * r
+      const h = 0.08 + ((i * 37) % 10) * 0.009
+      const w = 0.011
+      pos.push(x - Math.cos(a) * w, 0, z - Math.sin(a) * w, x + Math.cos(a) * w, 0, z + Math.sin(a) * w, x + Math.sin(a) * h * 0.5, h, z - Math.cos(a) * h * 0.5)
+      col.push(0.75, 0.75, 0.7, 0.75, 0.75, 0.7, 1.2, 1.15, 1)
+      // Lit like the ground they grow from, so they never flicker.
+      for (let k = 0; k < 3; k++) nor.push(0, 1, 0)
     }
-    const backO = STAND_FRONT - TIERS * TREAD
-    const roofY = 1 + TIERS * RISE + 2.6
-    return {
-      treads,
-      risers,
-      front: wallGeometry(STAND_FRONT, 0, 1 - RISE, opts),
-      back: wallGeometry(backO, 0, roofY, opts),
-      roof: ribbonGeometry(STAND_FRONT + 1.2, backO - 0.3, { ...opts, y: roofY }),
-      lightStrip: ribbonGeometry(STAND_FRONT + 1.15, STAND_FRONT + 0.85, { ...opts, y: roofY - 0.06 }),
-      columns: [STAND_FROM + 2, STAND_FROM + 22, STAND_FROM + 42, STAND_FROM + 62, STAND_TO - 2].map((d) => trackside(d, backO + 0.3).position),
-      roofY,
-    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
+    return g
   }, [])
-
+  useLayoutEffect(() => {
+    let seed = 9
+    const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const o = new THREE.Object3D()
+    const c = new THREE.Color()
+    for (let i = 0; i < TUFTS; i++) {
+      const { position } = trackside(D_STOP - 45 + r() * 75, -(W + 3.2) - r() * 2.8)
+      o.position.set(position.x, -0.02, position.z)
+      o.rotation.y = r() * 6.28
+      o.scale.setScalar(0.6 + r() * 0.9)
+      o.updateMatrix()
+      ref.current!.setMatrixAt(i, o.matrix)
+      ref.current!.setColorAt(i, c.setHSL(0.19 + r() * 0.07, 0.32 + r() * 0.14, 0.075 + r() * 0.03))
+    }
+    ref.current!.instanceMatrix.needsUpdate = true
+    ref.current!.instanceColor!.needsUpdate = true
+  }, [])
   return (
-    <group>
-      {geo.treads.map((g, i) => (
-        <mesh key={`t${i}`} geometry={g} receiveShadow>
-          <meshStandardMaterial map={crowd.top[i % 3]} color="#4a4a4f" roughness={0.85} side={THREE.DoubleSide} />
-        </mesh>
-      ))}
-      {geo.risers.map((g, i) => (
-        <mesh key={`r${i}`} geometry={g}>
-          <meshStandardMaterial map={crowd.front[(i + 1) % 3]} color="#55565c" roughness={0.9} side={THREE.DoubleSide} />
-        </mesh>
-      ))}
-      <mesh geometry={geo.front}>
-        <meshStandardMaterial color="#7d8189" roughness={0.8} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={geo.back}>
-        <meshStandardMaterial color="#2c3038" roughness={0.9} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={geo.roof} castShadow>
-        <meshStandardMaterial color="#3d424b" metalness={0.4} roughness={0.55} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh geometry={geo.lightStrip}>
-        <meshStandardMaterial color="#000" emissive="#ffe9c4" emissiveIntensity={6} toneMapped={false} side={THREE.DoubleSide} />
-      </mesh>
-      {geo.columns.map((p, i) => (
-        <mesh key={i} position={[p.x, geo.roofY / 2, p.z]}>
-          <boxGeometry args={[0.35, geo.roofY, 0.35]} />
-          <meshStandardMaterial color="#4a4f58" metalness={0.5} roughness={0.5} />
-        </mesh>
-      ))}
-    </group>
-  )
-}
-
-function useCrowd() {
-  return useMemo(
-    () => ({
-      top: [1, 2, 3].map((seed) => {
-        const t = crowdTexture(seed).clone()
-        t.repeat.set(1, 1 / 8)
-        t.needsUpdate = true
-        return t
-      }),
-      front: [1, 2, 3].map((seed) => {
-        const t = crowdFrontTexture(seed).clone()
-        t.repeat.set(1 / 8, 1)
-        t.needsUpdate = true
-        return t
-      }),
-    }),
-    [],
+    <instancedMesh ref={ref} args={[geometry, undefined, TUFTS]} receiveShadow frustumCulled={false}>
+      <meshStandardMaterial vertexColors roughness={0.85} side={THREE.DoubleSide} onBeforeCompile={bladeShader} />
+    </instancedMesh>
   )
 }
 
 export default function Trackside() {
-  const towers = useMemo(() => {
-    const out: { d: number; offset: number }[] = []
-    // Inside of the corner, either side of the grandstand.
-    for (const d of [STAND_FROM - 70, STAND_FROM - 35, STAND_FROM - 6, STAND_TO + 6, STAND_TO + 40]) out.push({ d, offset: IN_BARRIER - 3 })
-    // Outside of the corner, well behind the gravel and out of the camera's way.
-    for (const d of [D_STOP - 95, D_STOP - 55]) out.push({ d, offset: OUT_BARRIER + 5 })
-    return out
-  }, [])
-
   return (
     <group>
       <Sky />
-      <Barrier offset={IN_BARRIER} />
-      <CatchFence offset={IN_BARRIER - 0.35} from={D_STOP - 140} to={D_STOP + 90} />
-      <Barrier offset={OUT_BARRIER} />
-      <Grandstand />
-      {towers.map((t, i) => (
-        <Floodlight key={i} {...t} />
+      <Grass />
+      <BoardWall offset={IN_BARRIER} />
+      <CatchFence offset={IN_BARRIER - 0.2} from={D_STOP - 140} to={D_STOP + 80} />
+      <SteelRail offset={OUT_BARRIER} />
+      {[-128, -92, -56, 30].map((d) => (
+        <Mast key={d} d={D_STOP + d} offset={IN_BARRIER - 5} />
+      ))}
+      {[-100, -60].map((d) => (
+        <Mast key={d} d={D_STOP + d} offset={OUT_BARRIER + 6} />
       ))}
     </group>
   )

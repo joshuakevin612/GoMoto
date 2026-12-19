@@ -4,16 +4,17 @@ import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from '@react
 import { ToneMappingMode } from 'postprocessing'
 import { Suspense, useRef } from 'react'
 import * as THREE from 'three'
-import Car from './car/Car'
+import Car, { carPosition } from './car/Car'
 import Road from './Road'
-import Trackside, { HAZE } from './Trackside'
-import { PHASES, easeInOutCubic, phasesAt, segment } from './timeline'
+import { LANDING } from './surfaces'
+import Trackside, { HAZE, SKY_TURN } from './Trackside'
+import { CAPTIONS, PHASES, easeInOutSine, easeOutCubic, phasesAt, segment } from './timeline'
 
-// High broadcast-crane angle: the track enters top-right and sweeps down to the centre.
-const CAM_START = new THREE.Vector3(-3, 6.5, 19)
-const LOOK_START = new THREE.Vector3(-1.5, 0, -7)
+// Trackside camera platform: the track enters top-right, under the setting sun, and sweeps past.
+const CAM_START = new THREE.Vector3(-2, 2.9, 17)
+const LOOK_START = new THREE.Vector3(0.5, 1.5, -7)
 // Closer, lower hero angle for the spin and the exploded view.
-const CAM_END = new THREE.Vector3(5.3, 4.7, 9.8)
+const CAM_END = new THREE.Vector3(5.3, 3.9, 10)
 const LOOK_END = new THREE.Vector3(-0.2, 1.45, 0)
 
 const camPos = new THREE.Vector3()
@@ -23,7 +24,7 @@ function CameraRig() {
   const scroll = useScroll()
   const { camera, size } = useThree()
   useFrame(() => {
-    const k = easeInOutCubic(segment(scroll.offset, PHASES.driveIn[1] - 0.04, PHASES.explode[1]))
+    const k = easeInOutSine(segment(scroll.offset, PHASES.driveIn[1] - 0.04, PHASES.explode[1]))
     camPos.lerpVectors(CAM_START, CAM_END, k)
     look.lerpVectors(LOOK_START, LOOK_END, k)
     // The finish: the camera dollies back and up, away from the car.
@@ -81,48 +82,81 @@ function Finish() {
   return null
 }
 
+// Low evening sun, from the same direction as the sun in the photographed sky
+// (raised a little so the car's shadow stays in frame).
+const SUN = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - 0.27, Math.PI / 2 + 0.53)
+
+/** The sun. Its shadow map is small and sharp, and follows the car down the track. */
+function Sun() {
+  const ref = useRef<THREE.DirectionalLight>(null)
+  useFrame(({ scene }) => {
+    const light = ref.current
+    if (!light) return
+    if (!light.target.parent) scene.add(light.target)
+    light.target.position.copy(carPosition)
+    light.position.copy(carPosition).addScaledVector(SUN, 40)
+  })
+  return (
+    <directionalLight
+      ref={ref}
+      intensity={9}
+      color="#ffb066"
+      castShadow
+      shadow-mapSize={[2048, 2048]}
+      shadow-bias={-0.0004}
+      shadow-normalBias={0.02}
+      shadow-radius={4}
+      shadow-camera-left={-9}
+      shadow-camera-right={9}
+      shadow-camera-top={7}
+      shadow-camera-bottom={-7}
+      shadow-camera-near={10}
+      shadow-camera-far={70}
+    />
+  )
+}
+
+/** Fades each pinned caption in and out from the scroll position. */
+function CaptionDriver() {
+  const scroll = useScroll()
+  useFrame(() => {
+    for (const [id, [inStart, inEnd, outStart, outEnd]] of Object.entries(CAPTIONS)) {
+      const el = document.querySelector<HTMLElement>(`[data-caption="${id}"]`)
+      if (!el) continue
+      const enter = easeOutCubic(segment(scroll.offset, inStart, inEnd))
+      const leave = easeInOutSine(segment(scroll.offset, outStart, outEnd))
+      const shown = enter * (1 - leave)
+      el.style.opacity = shown.toFixed(3)
+      el.style.visibility = shown > 0 ? 'visible' : 'hidden'
+      el.style.transform = `translate3d(0, ${((1 - enter) * 48 - leave * 64).toFixed(2)}px, 0)`
+    }
+  })
+  return null
+}
+
 export default function Scene() {
   return (
     <>
       <color attach="background" args={[HAZE]} />
-      <fog attach="fog" args={[HAZE, 30, 120]} />
+      <fog attach="fog" args={[HAZE, 60, 520]} />
       <Finish />
+      <CaptionDriver />
 
-      {/* Studio HDRI for realistic reflections on paint, carbon and metal (not shown as background). */}
-      <Environment files={`${import.meta.env.BASE_URL}hdri/studio_small_09_2k.hdr`} environmentIntensity={0.55} />
-
-      {/* Overhead floodlight: key light + soft shadows */}
-      <directionalLight
-        position={[8, 18, 6]}
-        intensity={2.4}
-        color="#fff4e8"
-        castShadow
-        shadow-mapSize={[4096, 4096]}
-        shadow-bias={-0.0002}
-        shadow-normalBias={0.02}
-        shadow-radius={6}
-        shadow-camera-left={-12}
-        shadow-camera-right={12}
-        shadow-camera-top={12}
-        shadow-camera-bottom={-12}
-        shadow-camera-far={60}
-      />
-      {/* Pool of light on the stopping point, falling off into the night */}
-      <spotLight position={[0, 14, 2]} angle={0.55} penumbra={1} intensity={350} distance={40} decay={2} color="#ffffff" />
-      <hemisphereLight args={['#2a2f3a', '#050506', 0.35]} />
-
+      <Sun />
       <CameraRig />
       <Suspense fallback={null}>
+        {/* Light and reflections come from the same photographed circuit that forms the backdrop. */}
+        <Environment files={`${LANDING}light.hdr`} environmentIntensity={1} environmentRotation={[0, SKY_TURN, 0]} />
         <Road />
+        <Trackside />
       </Suspense>
-      <Trackside />
       <Car />
 
       <EffectComposer multisampling={0}>
-        <N8AO aoRadius={1.2} intensity={2.5} distanceFalloff={1} />
-        <Bloom mipmapBlur intensity={0.35} luminanceThreshold={0.9} />
-        <ToneMapping mode={ToneMappingMode.AGX} />
-        <Vignette offset={0.3} darkness={0.65} />
+        <N8AO halfRes aoRadius={0.9} intensity={2.2} distanceFalloff={1} />
+        <Bloom mipmapBlur intensity={0.35} luminanceThreshold={1.1} />
+        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        <Vignette offset={0.25} darkness={0.55} />
         <SMAA />
       </EffectComposer>
     </>

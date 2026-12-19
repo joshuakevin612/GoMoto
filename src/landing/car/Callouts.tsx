@@ -150,7 +150,7 @@ export default function Callouts({ targets, reveal, bounds }: Props) {
           style={{ opacity: 0 }}
         >
           <div className="font-display text-[11px] font-semibold leading-tight text-white md:text-[15px]">{t.title}</div>
-          <div className="hidden text-xs leading-tight text-white/55 md:block">{t.detail}</div>
+          <div className="hidden text-xs leading-tight text-white/80 md:block">{t.detail}</div>
         </div>
       ))}
     </Html>

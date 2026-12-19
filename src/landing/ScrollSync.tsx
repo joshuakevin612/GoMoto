@@ -23,8 +23,7 @@ export default function ScrollSync() {
     }
     const onResize = () => {
       sync()
-      // Snap straight to the new position (no long damped glide after a resize),
-      // and make <Scroll html> re-place the overlay for the new page height.
+      // Snap straight to the new position: no long damped glide after a resize.
       scroll.offset = target.current
       scroll.delta = 1
     }

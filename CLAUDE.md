@@ -23,8 +23,10 @@ Single Vite + React 19 + TypeScript app with Tailwind v4 (`@tailwindcss/vite`, d
 
 ### Landing page
 - Every animation is a **pure function of scroll offset** (`timeline.ts`: `PHASES`, `phasesAt(t)`), so scrolling up plays it in reverse. Add motion by extending `PHASES`, not with time-based animation.
+- Scroll feel lives at the top of `timeline.ts`: `PAGES` (length), `DAMPING` (glide), `MAX_SPEED` (cap on playback speed however hard the wheel is spun). Leave gaps between `PHASES` so each finished picture holds still.
+- Captions are pinned DOM (`Captions` in `LandingPage.tsx`), faded by `CaptionDriver` in `Scene.tsx` from `CAPTIONS`; they do not scroll past.
+- Realism comes from Poly Haven photo assets in `public/landing/` (backdrop `sky.webp`, lighting `light.hdr`, ground scans), built by `node scripts/prepare-landing-assets.mjs` from `model-src/polyhaven/`. `SKY_TURN` in `Trackside.tsx` and `SUN` in `Scene.tsx` must agree on the sun's direction. `surfaces.ts` `natural()` hides texture tiling.
 - The car is `public/models/rb22.glb` (CC-BY, Tyler_Dave), produced from `model-src/rb22.glb` by `scripts/prepare-model.mjs`, which re-frames it (nose +X, ground y=0), splits it into named part nodes and compresses it. `car/parts.ts` defines each part's anchor, explode offset and label. `car/CarModel.tsx` assigns meshes to parts (by node name, `modelConfig.ts` overrides, else nearest anchor) and applies the explode. `F1Car.tsx` is the code-built fallback when the GLB is missing. Add `?parts` to the URL to colour the model by part when checking the split.
-- `<Scroll html>` content renders in its own React root, **outside the Router context**: no `Link`/router hooks there.
 
 ### Dashboard data flow
 - `data/mock.ts`: seeded generator (`mulberry32`) producing `SEED_POLICIES`/`SEED_CLAIMS`, plus reference lists and aggregates. Dates are relative to the real today (`TODAY`), so the data "moves" each day. Policy status is always derived from dates (`policyStatus`), never stored.

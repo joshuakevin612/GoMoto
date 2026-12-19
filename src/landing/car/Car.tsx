@@ -9,11 +9,14 @@ import F1Car from './F1Car'
 import { MODEL } from './modelConfig'
 
 const p = new THREE.Vector3()
+/** Where the car is on the track right now; the sun's shadow map follows it. */
+export const carPosition = new THREE.Vector3()
 
 /** Moves the car along the track, spins it, lifts it for the explode; picks which model to show. */
 export default function Car() {
   const scroll = useScroll()
   const root = useRef<THREE.Group>(null)
+  const warmUp = useRef(10)
   const [hasModel, setHasModel] = useState<boolean | null>(null)
 
   useEffect(() => {
@@ -32,7 +35,13 @@ export default function Car() {
     TRACK.getPointAt(u, p)
     g.position.set(p.x, explode * 1.0, p.z)
     g.rotation.y = headingAt(u) + spin * Math.PI * 2 + explode * 0.5
-    g.visible = t > PHASES.driveIn[0] - 0.01
+    // Draw the car for a few frames as soon as it loads (far up the track, behind the
+    // loader). Otherwise its GPU upload lands on the frame it first appears, and the
+    // scroll visibly freezes.
+    const warming = warmUp.current > 0 && g.children.length > 0
+    if (warming) warmUp.current--
+    g.visible = warming || t > PHASES.driveIn[0] - 0.01
+    carPosition.copy(p)
   })
 
   return (

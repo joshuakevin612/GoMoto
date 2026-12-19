@@ -71,6 +71,7 @@ export function ribbonGeometry(
   b: Offset,
   {
     y = 0,
+    yb = y,
     step = 0.5,
     tile = 1,
     dash,
@@ -79,6 +80,8 @@ export function ribbonGeometry(
     to = TRACK_LENGTH,
   }: {
     y?: number
+    /** Height of the b edge, when the ribbon slopes (kerbs). */
+    yb?: number
     step?: number
     tile?: number
     dash?: { on: number; off: number }
@@ -103,7 +106,7 @@ export function ribbonGeometry(
     sideAt(u, s)
     const ka = at(a, d)
     const kb = at(b, d)
-    pos.push(p.x + s.x * ka, y, p.z + s.z * ka, p.x + s.x * kb, y, p.z + s.z * kb)
+    pos.push(p.x + s.x * ka, y, p.z + s.z * ka, p.x + s.x * kb, yb, p.z + s.z * kb)
     uv.push(0, d / tile, 1, d / tile)
   }
 
