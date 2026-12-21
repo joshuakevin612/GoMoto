@@ -174,7 +174,14 @@ export default function AnalyticsApp() {
 
   useEffect(() => {
     const el = scroller.current!
-    const read = () => { story.target = el.scrollTop / Math.max(1, el.scrollHeight - el.clientHeight) }
+    let room = 0
+    const read = () => {
+      const now = Math.max(1, el.scrollHeight - el.clientHeight)
+      // The page changed size (window resized, phone turned): keep the place in the story, not the pixels.
+      if (room && now !== room) el.scrollTop = story.target * now
+      else story.target = el.scrollTop / now
+      room = now
+    }
     el.scrollTop = 0
     story.t = story.target = 0
     // Coming back from another page builds the scene afresh.
