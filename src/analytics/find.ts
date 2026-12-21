@@ -6,8 +6,10 @@ export type Target = { person: string } | { vehicle: string } | { state: string 
 
 const KEY = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) || ''
 const VEHICLE_WORDS: [RegExp, string][] = [
-  [/scooter|vespa|moped/, 'scooter'], [/motor ?cycle|bike/, 'motorcycle'], [/city car|mini(?!van)|small car|nano|alto/, 'mini'], [/hatch/, 'hatchback'],
-  [/sedan|saloon/, 'sedan'], [/suv/, 'suv'], [/jeep|off.?road|thar/, 'jeep'], [/van|mpv/, 'mpv'], [/limo/, 'limo'],
+  [/auto(rick|s\b|\b)|rickshaw|tuk|three.?wheel/, 'auto'], [/scooter|scooty|activa|jupiter|moped|ola/, 'scooter'],
+  [/enfield|bullet|cruiser|classic 350/, 'cruiser'], [/motor ?cycle|bike|pulsar|splendor|apache/, 'motorcycle'],
+  [/alto|entry|kwid|small car|budget car/, 'entry'], [/hatch|wagon ?r|swift|tiago|i10|i20/, 'hatchback'], [/sedan|saloon|dzire|amaze|city\b/, 'sedan'],
+  [/compact suv|brezza|nexon|venue|sonet|punch/, 'compact'], [/suv|scorpio|xuv|creta|thar|fortuner/, 'suv'], [/mpv|ertiga|innova|van|people carrier|family car/, 'mpv'],
 ]
 const CITY: [RegExp, string][] = [
   [/mumbai|pune|nagpur/, 'Maharashtra'], [/chennai|coimbatore|madurai/, 'Tamil Nadu'], [/kolkata/, 'West Bengal'], [/bengaluru|bangalore|mysuru/, 'Karnataka'],

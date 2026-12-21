@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { addYear, policyStatus, SEED_CLAIMS, SEED_POLICIES, TODAY, type Claim, type Policy } from './mock'
 
-const KEY = 'gomoto:data:v1'
+const KEY = 'gomoto:data:v2'
 
 interface Data {
   policies: Policy[]

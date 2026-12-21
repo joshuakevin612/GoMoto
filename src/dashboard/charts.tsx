@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { TooltipContentProps } from 'recharts'
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent'
-import { fmtMoney, fmtMoneyShort, fmtMonth, fmtNum } from './format'
+import { fmtMoney, fmtMoneyShort, fmtMonth, fmtNum, LOCALE } from './format'
 import { VIZ } from './ui'
 
 const axisTick = { fill: VIZ.inkMuted, fontSize: 12 }
@@ -53,7 +53,7 @@ export function PremiumClaimsChart({ data }: { data: MonthPoint[] }) {
               content={(p: TooltipContentProps<ValueType, NameType>) =>
                 p.active && p.payload?.length ? (
                   <TooltipBox
-                    title={(p.payload[0].payload as MonthPoint).date.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                    title={(p.payload[0].payload as MonthPoint).date.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })}
                     rows={[
                       { color: VIZ.premium, label: 'Premium written', value: fmtMoney(p.payload[0].payload.premium) },
                       { color: VIZ.claims, label: 'Claims paid', value: fmtMoney(p.payload[0].payload.claimsPaid) },

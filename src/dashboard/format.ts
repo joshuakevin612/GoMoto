@@ -1,6 +1,8 @@
 // One place to change currency / locale for the whole dashboard.
-export const CURRENCY = 'USD'
-export const LOCALE = 'en-US'
+export const CURRENCY = 'INR'
+export const LOCALE = 'en-IN'
+/** Shown inside money inputs. */
+export const CURRENCY_SYMBOL = '₹'
 
 const money = new Intl.NumberFormat(LOCALE, { style: 'currency', currency: CURRENCY, maximumFractionDigits: 0 })
 const moneyCompact = new Intl.NumberFormat(LOCALE, {

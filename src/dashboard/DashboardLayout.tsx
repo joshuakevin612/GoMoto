@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { TODAY } from './data/mock'
+import { LOCALE } from './format'
 import { DataProvider } from './data/store'
 import { installRipples, markDirection, useSlidingIndicator } from './motion'
 import { NAV } from './nav'
@@ -27,7 +28,7 @@ export default function DashboardLayout() {
 function Shell() {
   const { pathname } = useLocation()
   const current = NAV.find((n) => n.to === pathname)?.label ?? NAV.find((n) => pathname.startsWith(`${n.to}/`))?.label ?? 'Overview'
-  const today = TODAY.toLocaleDateString('en-US', { weekday: 'long', day: 'numeric', month: 'long' })
+  const today = TODAY.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })
 
   // The pit-lane line: one red bar that slides to the page you picked.
   useEffect(() => installRipples(), [])

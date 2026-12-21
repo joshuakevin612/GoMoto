@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type { Risk } from './risk'
+import type { Screen } from './story'
 
 /** What is selected. `shown*` follows once the new model has loaded and is on stage, so words and picture never disagree. */
 export interface AppState {
@@ -16,11 +17,12 @@ export interface AppState {
   failed: string | null
   /** The opening warm-up is done and the cover can lift. */
   ready: boolean
+  screen: Screen
 }
 
 let state: AppState = {
   risk: null, person: 'M|18-24', shownPerson: null, vehicle: 'scooter', shownVehicle: null,
-  direction: 1, part: null, state: null, hover: null, failed: null, ready: false,
+  direction: 1, part: null, state: null, hover: null, failed: null, ready: false, screen: 'people',
 }
 const listeners = new Set<() => void>()
 

@@ -3,8 +3,9 @@ import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { asset } from '../risk'
 import { getApp, setApp, useApp } from '../store'
-import { beat, boot, reducedMotion, story, warming } from '../story'
-import { buildLand, type Land, type Outline } from './land'
+import { clamp01, easeInOutSine } from '../../landing/timeline'
+import { boot, reducedMotion, story, warming } from '../story'
+import { buildLand, SINK, type Land, type Outline } from './land'
 
 const grainShader = {
   vertexShader: /* glsl */ `
@@ -34,7 +35,7 @@ const grainShader = {
       // Each point is drawn as a small lit ball.
       vec2 q = gl_PointCoord * 2.0 - 1.0; float r = dot(q, q);
       if (r > 1.0) discard;
-      vec3 n = vec3(q.x, -q.y, sqrt(1.0 - r)), sun = normalize(vec3(-0.45, 0.75, 0.5));
+      vec3 n = vec3(q.x, -q.y, sqrt(1.0 - r)), sun = normalize(vec3(-0.6, 0.45, 0.6));
       float l = max(dot(n, sun), 0.0);
       float shine = pow(max(reflect(-sun, n).z, 0.0), 24.0);
       gl_FragColor = vec4((vColor * (0.3 + 0.95 * l) + shine * 0.16) * vLit, 1.0);
@@ -43,11 +44,16 @@ const grainShader = {
     }`,
 }
 
-/** Where the map is looking from, and the point its label sits on. `turn` and `tilt` are set by dragging. */
-export const mapView = { turn: 0, tilt: 0, zoom: 1, focus: new THREE.Vector3(0, 0.1, 0.15), spot: new THREE.Vector3() }
-const HOME = new THREE.Vector3(0, 0.1, 0.15)
-/** The map answers the pointer only once it has finished rising. */
-const awake = () => story.t > 0.87
+/**
+ * Where the map is looking from, and the point its label sits on. `turn` and `tilt` are set by dragging.
+ * `sink` runs 0 to 1 on its own each time the screen opens: the pits sink and the grains pour in.
+ */
+export const mapView = { turn: 0, tilt: 0, zoom: 1, focus: new THREE.Vector3(0, -0.15, 0.15), spot: new THREE.Vector3(), sink: 0 }
+const HOME = new THREE.Vector3(0, -0.15, 0.15)
+const SINK_TIME = 2.6
+export const sunk = () => easeInOutSine(clamp01(mapView.sink))
+/** The map answers the pointer only once it has settled. */
+const awake = () => mapView.sink > 0.85
 
 export function Relief() {
   const risk = useApp((s) => s.risk)
@@ -70,20 +76,30 @@ export function Relief() {
       uTouch: { value: new THREE.Vector3(99, 0, 99) }, uTouchOn: { value: 0 },
     },
   }), [])
+  const rings = useMemo(() => ({ uLo: { value: 50 }, uHi: { value: 100 } }), [])
   const soil = useMemo(() => {
     const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, side: THREE.DoubleSide })
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { uHover: grains.uniforms.uHover, uPick: grains.uniforms.uPick })
+      Object.assign(s.uniforms, { uHover: grains.uniforms.uHover, uPick: grains.uniforms.uPick, uLo: rings.uLo, uHi: rings.uHi })
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute float aState; varying float vLit; uniform float uHover; uniform float uPick;')
+        .replace('#include <common>', '#include <common>\nattribute float aState; varying float vLit; varying float vH; uniform float uHover; uniform float uPick;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
+          vH = position.y;
           vLit = mix(1.0, mix(0.5, 1.4, 1.0 - step(0.5, abs(aState - uPick))), step(-0.5, uPick)) * mix(1.0, 1.7, 1.0 - step(0.5, abs(aState - uHover)));`)
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vLit;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vLit;')
+        .replace('#include <common>', `#include <common>
+          varying float vLit; varying float vH; uniform float uLo; uniform float uHi;`)
+        // A pale ring on the walls at every ₹10, measured the same way as the grain line in each pit.
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float sunk = -vH;
+          float rupee = uLo + (sunk - ${SINK.base.toFixed(4)}) / ${SINK.range.toFixed(4)} * (uHi - uLo);
+          float off = abs(fract(rupee / 10.0 + 0.5) - 0.5) * 10.0;
+          float ring = (1.0 - smoothstep(0.0, max(fwidth(rupee) * 1.4, 0.15), off)) * step(${SINK.base.toFixed(4)}, sunk);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82, 0.86, 0.84), ring * 0.6);
+          diffuseColor.rgb *= vLit;`)
     }
     return m
-  }, [grains])
+  }, [grains, rings])
 
   // Hover, drag to turn, click to open. Up-and-down swipes still scroll the page.
   useEffect(() => {
@@ -140,12 +156,19 @@ export function Relief() {
   }, [land, gl, camera, grains])
 
   const sky = useRef<THREE.HemisphereLight>(null), sun = useRef<THREE.DirectionalLight>(null)
-  useEffect(() => { if (land) boot.land = true }, [land])
+  useEffect(() => {
+    if (!land) return
+    boot.land = true
+    rings.uLo.value = land.scale.lo
+    rings.uHi.value = land.scale.hi
+  }, [land, rings])
   useFrame(({ clock, size, camera: cam }, dt) => {
-    const g = root.current!, app = getApp(), rise = beat('rise'), shown = story.t > 0.782
+    const app = getApp(), shown = story.screen === 'states', g = root.current!
+    mapView.sink = shown ? (reducedMotion ? 1 : Math.min(1, mapView.sink + Math.min(dt, 0.05) / SINK_TIME)) : 0
+    const rise = sunk()
     g.visible = shown || warming()
-    sky.current!.intensity = shown ? 0.55 : 0
-    sun.current!.intensity = shown ? 1.9 : 0
+    sky.current!.intensity = shown ? 0.4 : 0
+    sun.current!.intensity = shown ? 2.6 : 0
     // In the warm-up the grains must have a size, or the graphics card skips them and stalls later.
     if (warming()) grains.uniforms.uRise.value = 1
     if (!land || !shown) return
@@ -169,11 +192,15 @@ export function Relief() {
   return (
     <>
       <hemisphereLight ref={sky} args={['#b9d0d2', '#101b1d', 0]} />
-      <directionalLight ref={sun} position={[-5, 6, 3]} intensity={0} color="#ffe6c9" />
+      {/* Low, raking light: the pit walls throw shadows across the grains, so depth reads at a glance. */}
+      <directionalLight
+        ref={sun} position={[-6, 3.4, 4.2]} intensity={0} color="#ffe6c9" castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.02}
+        shadow-camera-left={-6.5} shadow-camera-right={6.5} shadow-camera-top={6.5} shadow-camera-bottom={-6.5} shadow-camera-near={0.5} shadow-camera-far={25}
+      />
       <group ref={root}>
       {land && (
         <>
-          <mesh ref={ground} geometry={land.surface} material={soil} frustumCulled={false} />
+          <mesh ref={ground} geometry={land.surface} material={soil} frustumCulled={false} castShadow receiveShadow />
           <points geometry={land.grains} material={grains} frustumCulled={false} />
         </>
       )}

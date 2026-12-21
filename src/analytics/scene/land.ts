@@ -1,16 +1,22 @@
 import * as THREE from 'three'
 import { danger, stateDanger, type StateRisk } from '../risk'
 
-// India as a relief: every state is a hill, higher and more thickly covered in grains the more it
-// pays out. Built in the browser from the state outlines, on a fine grid.
+// India as a field of pits: every state is sunk into the ground and half filled with grains. The more a
+// state pays out, the lower its grains sit: the cheapest is nearly level with the ground, the costliest far down.
+// Rings on the walls mark every ₹10, like the lines on a measuring jug. Built in the browser from the state outlines.
 
 const LON = [67.6, 98], LAT = [6.2, 37.6], CELL = 0.075
 const K = 0.3, SQUASH = Math.cos((22 * Math.PI) / 180)
 const W = Math.round((LON[1] - LON[0]) / CELL), H = Math.round((LAT[1] - LAT[0]) / CELL)
 const worldX = (lon: number) => (lon - 82.4) * SQUASH * K
 const worldZ = (lat: number) => -(lat - 22.4) * K
-const GRAINS = 85000
-const TALLEST = 1.35
+const GRAINS = 70000
+/** How far the grains sit below the ground: `SINK.base` for the cheapest state, `SINK.base + SINK.range` for the costliest. */
+export const SINK = { base: 0.025, range: 0.6 }
+/** Every pit is filled to the same share of its depth, so the grain line alone tells the cost. */
+const FILL = 0.5
+export const DEEPEST = (SINK.base + SINK.range) / FILL
+const LIP = 0.035
 
 export interface Outline { name: string; rings: number[][] }
 export interface Land {
@@ -20,6 +26,8 @@ export interface Land {
   /** Centre and height of each state, and roughly how wide it is. */
   peak: Map<string, THREE.Vector3>
   reach: Map<string, number>
+  /** The rates of the cheapest and costliest states, which set the grain line (see SINK). */
+  scale: { lo: number; hi: number }
   /** The state a ray lands on. */
   locate: (ray: THREE.Ray) => { name: string; at: THREE.Vector3 } | null
 }
@@ -90,26 +98,29 @@ export function buildLand(outlines: Outline[], states: StateRisk[]): Land {
   const inner = new Float32Array(names.length)
   for (let i = 0; i < dist.length; i++) if (label[i] >= 0) inner[label[i]] = Math.max(inner[label[i]], dist[i])
 
-  const big = noise(3), small = noise(11), height = new Float32Array(W * H)
+  const small = noise(11), height = new Float32Array(W * H)
+  // How deep each pit is, and how high its grains reach (both 0 at the lip, negative below).
+  const fill = level.map((l) => (l < 0 ? 0 : -(SINK.base + SINK.range * l)))
+  const depth = fill.map((f) => f / FILL)
   for (let a = 0; a < label.length; a++) {
     const s = label[a]
     if (s < 0) continue
     const x = (a % W) * CELL, y = Math.floor(a / W) * CELL
-    // A hill that climbs from the border, broken into bumps.
-    const climb = THREE.MathUtils.smoothstep(dist[a] / Math.min(inner[s], 30), 0, 1)
-    const bumps = 0.5 + 0.62 * big(x * 0.95, y * 0.95) + 0.22 * small(x * 2.6, y * 2.6)
-    height[a] = level[s] < 0 ? 0.035 : 0.05 + climb * bumps * (0.16 + 0.84 * Math.pow(level[s], 1.25)) * TALLEST
+    // Steep walls from the border, then a floor with a little give in it.
+    const wall = THREE.MathUtils.smoothstep(dist[a] / Math.min(inner[s], 7), 0, 1)
+    height[a] = level[s] < 0 ? LIP * 0.4 : LIP * (1 - wall * 1.6) + wall * depth[s] * (0.96 + 0.04 * small(x * 2.6, y * 2.6))
   }
 
   // The ground.
   const index = new Int32Array(W * H).fill(-1), pos: number[] = [], tint: number[] = [], id: number[] = []
-  const bare = new THREE.Color('#22343a'), low = new THREE.Color('#15262a'), c = new THREE.Color(), hot = new THREE.Color()
+  const bare = new THREE.Color('#2a3c41'), low = new THREE.Color('#0c1719'), c = new THREE.Color(), hot = new THREE.Color()
   for (let a = 0; a < label.length; a++) if (label[a] >= 0) {
     index[a] = id.length
     pos.push(worldX(LON[0] + ((a % W) + 0.5) * CELL), height[a], worldZ(LAT[0] + (Math.floor(a / W) + 0.5) * CELL))
     const l = level[label[a]]
     if (l < 0) c.copy(bare)
-    else c.copy(low).lerp(hot.set(danger(l)), 0.2)
+    // Deeper ground is darker, as it would be in a real hole.
+    else c.copy(low).lerp(hot.set(danger(l)), 0.16 + 0.2 * Math.max(0, height[a] / LIP)).multiplyScalar(1 - 0.45 * Math.min(1, -height[a] / DEEPEST))
     tint.push(c.r, c.g, c.b)
     id.push(label[a])
   }
@@ -126,29 +137,30 @@ export function buildLand(outlines: Outline[], states: StateRisk[]): Land {
   surface.setIndex(tri)
   surface.computeVertexNormals()
 
-  // The grains: the more danger, the more of them.
-  const weight = level.map((l) => (l < 0 ? 0 : 0.1 + 1.25 * Math.pow(l, 1.4)))
+  // The grains: poured into each pit up to its fill line. Every cell gets a top layer at the line, so even the
+  // shallowest pit reads as full ground; the rest of the grains fill in below by volume.
+  const vol = new Float32Array(names.length)
+  for (let a = 0; a < label.length; a++) { const s = label[a]; if (s >= 0 && level[s] >= 0) vol[s] += Math.max(0, fill[s] - height[a]) }
   let total = 0
-  for (let a = 0; a < label.length; a++) if (label[a] >= 0) total += weight[label[a]]
+  for (let s = 0; s < names.length; s++) total += vol[s]
+  // Small states would hold almost nothing: every pit gets at least a handful.
+  const share = names.map((_, s) => (level[s] < 0 || !vol[s] ? 0 : Math.max(vol[s] / total, 0.0022)))
   const rnd = seeded(7), gp: number[] = [], gc: number[] = [], gs: number[] = [], gr: number[] = []
-  const at = (i: number, j: number) => {
-    const a = Math.min(H - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))
-    return label[a] < 0 ? 0 : height[a]
-  }
   for (let a = 0; a < label.length; a++) {
     const s = label[a]
-    if (s < 0 || !weight[s]) continue
+    if (s < 0 || !share[s]) continue
+    const room = fill[s] - height[a]
+    if (room <= 0) continue
+    const want = (share[s] * GRAINS * room) / vol[s] + 1.6, n = Math.floor(want) + (rnd() < want % 1 ? 1 : 0)
     const i = a % W, j = Math.floor(a / W)
-    // Steep ground has more surface to cover.
-    const slope = Math.min(6, Math.hypot(1, (at(i + 1, j) - at(i - 1, j)) / (2 * CELL * K), (at(i, j + 1) - at(i, j - 1)) / (2 * CELL * K)))
-    const want = (weight[s] / total) * GRAINS * slope * 0.8, n = Math.floor(want) + (rnd() < want % 1 ? 1 : 0)
     for (let q = 0; q < n; q++) {
       const u = rnd() - 0.5, v = rnd() - 0.5
-      const h = height[a] + (u * (at(i + 1, j) - at(i - 1, j)) + v * (at(i, j + 1) - at(i, j - 1))) * 0.5
-      gp.push(worldX(LON[0] + (i + 0.5 + u) * CELL), h + 0.012 + rnd() * rnd() * 0.05 * (0.3 + level[s]), worldZ(LAT[0] + (j + 0.5 + v) * CELL))
-      // Coloured by state, a touch hotter near the top of each hill.
-      c.set(danger(level[s] + (height[a] / TALLEST - 0.45) * 0.16 + (rnd() - 0.5) * 0.07))
-      const dim = 0.82 + rnd() * 0.36
+      // Packed from the floor up; the top layer settles flat at the fill line.
+      const y = q < 1.6 ? fill[s] + rnd() * 0.012 : height[a] + 0.012 + Math.pow(rnd(), 0.7) * room
+      gp.push(worldX(LON[0] + (i + 0.5 + u) * CELL), y, worldZ(LAT[0] + (j + 0.5 + v) * CELL))
+      c.set(danger(level[s] + (rnd() - 0.5) * 0.09))
+      // Grains lower down sit in shadow, so the costliest pits look deepest.
+      const dim = (1 - 0.5 * Math.min(1, -fill[s] / (SINK.base + SINK.range))) * (0.85 + rnd() * 0.3)
       gc.push(c.r * dim, c.g * dim, c.b * dim)
       gs.push(s)
       gr.push(rnd())
@@ -165,7 +177,7 @@ export function buildLand(outlines: Outline[], states: StateRisk[]): Land {
     const q = sums[label[a]]
     q[0] += worldX(LON[0] + ((a % W) + 0.5) * CELL)
     q[1] += worldZ(LAT[0] + (Math.floor(a / W) + 0.5) * CELL)
-    q[2] = Math.max(q[2], height[a])
+    q[2] = fill[label[a]]
     q[3]++
   }
   names.forEach((n, s) => {
@@ -179,14 +191,15 @@ export function buildLand(outlines: Outline[], states: StateRisk[]): Land {
   const locate: Land['locate'] = ({ origin, direction }) => {
     if (direction.y > -0.02) return null
     // Walk down the ray until it meets the ground.
-    for (let h = TALLEST * 1.4; h >= 0; h -= 0.02) {
+    for (let h = LIP * 2; h >= -DEEPEST * 1.05; h -= 0.015) {
       p.copy(origin).addScaledVector(direction, (h - origin.y) / direction.y)
       const i = Math.floor((p.x / (SQUASH * K) + 82.4 - LON[0]) / CELL), j = Math.floor((-p.z / K + 22.4 - LAT[0]) / CELL)
       if (i < 0 || j < 0 || i >= W || j >= H) continue
       const a = j * W + i
-      if (label[a] >= 0 && height[a] >= h - 0.02) return { name: names[label[a]], at: p }
+      if (label[a] >= 0 && Math.max(height[a], fill[label[a]]) >= h - 0.02) return { name: names[label[a]], at: p }
     }
     return null
   }
-  return { names, surface, grains, peak, reach, locate }
+  const rates = states.map((s) => s.rate)
+  return { names, surface, grains, peak, reach, locate, scale: { lo: Math.min(...rates), hi: Math.max(...rates) } }
 }

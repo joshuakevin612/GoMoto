@@ -12,7 +12,7 @@ import {
   type VehicleType,
 } from '../data/mock'
 import { useData } from '../data/store'
-import { fmtDate, fmtMoney } from '../format'
+import { CURRENCY_SYMBOL, fmtDate, fmtMoney } from '../format'
 import { Button, Field, SavedLabel, fromInputDate, INPUT, Sheet, StatusTag, toInputDate } from '../ui'
 import { reducedMotion, useAnimatedClose } from '../motion'
 import { isMoney, useForm } from './useForm'
@@ -40,7 +40,7 @@ function validate(v: Values) {
   if (!Number.isInteger(y) || y < 1980 || y > MAX_YEAR) e.year = `Enter a year between 1980 and ${MAX_YEAR}.`
   if (v.plate.trim().length < 3) e.plate = 'Enter the number plate as it appears on the vehicle.'
   if (!fromInputDate(v.start)) e.start = 'Pick the date cover begins.'
-  if (!isMoney(v.premium)) e.premium = 'Enter the annual premium in dollars, more than 0.'
+  if (!isMoney(v.premium)) e.premium = 'Enter the annual premium in rupees, more than 0.'
   return e
 }
 
@@ -227,7 +227,7 @@ export function PolicySheet({ policy, onClose }: { policy?: Policy; onClose: () 
               }
             >
               <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">$</span>
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">{CURRENCY_SYMBOL}</span>
                 <input {...f.bind('premium')} onInput={() => setOwnPremium(true)} inputMode="decimal" autoComplete="off" aria-required className={`${INPUT} pl-7 tabular-nums`} />
               </div>
             </Field>

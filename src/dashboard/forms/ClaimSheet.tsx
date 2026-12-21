@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CLAIM_STATUSES, HANDLERS, INCIDENT_TYPES, TODAY, type Claim, type ClaimStatus, type IncidentType, type Policy } from '../data/mock'
 import { useData } from '../data/store'
-import { fmtDate, fmtMoney } from '../format'
+import { CURRENCY_SYMBOL, fmtDate, fmtMoney } from '../format'
 import { Button, Field, SavedLabel, fromInputDate, INPUT, Sheet, StatusTag, toInputDate } from '../ui'
 import { reducedMotion, useAnimatedClose } from '../motion'
 import { isMoney, useForm } from './useForm'
@@ -32,9 +32,9 @@ function makeValidate(policies: Map<string, Policy>) {
       e.reported = `The policy only covers ${fmtDate(p.start)} to ${fmtDate(p.end)}.`
     if (p && p.cover === 'Third-party only' && v.incident !== 'Third-party liability')
       e.incident = 'This policy is third-party only, so it covers third-party liability alone.'
-    if (!isMoney(v.claimed)) e.claimed = 'Enter the amount claimed in dollars, more than 0.'
+    if (!isMoney(v.claimed)) e.claimed = 'Enter the amount claimed in rupees, more than 0.'
     if (settles(v.status)) {
-      if (!isMoney(v.approved)) e.approved = 'Enter the amount agreed in dollars.'
+      if (!isMoney(v.approved)) e.approved = 'Enter the amount agreed in rupees.'
       else if (isMoney(v.claimed) && Number(v.approved) > Number(v.claimed)) e.approved = 'The settlement can’t be more than the amount claimed.'
     }
     return e
@@ -165,7 +165,7 @@ export function ClaimSheet({ claim, policyId, onClose }: { claim?: Claim; policy
           </Field>
           <Field label="Amount claimed" htmlFor="claim-claimed" error={f.errorFor('claimed')}>
             <div className="relative">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">$</span>
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">{CURRENCY_SYMBOL}</span>
               <input {...f.bind('claimed')} inputMode="decimal" autoComplete="off" aria-required className={`${INPUT} pl-7 tabular-nums`} />
             </div>
           </Field>
@@ -200,7 +200,7 @@ export function ClaimSheet({ claim, policyId, onClose }: { claim?: Claim; policy
                 hint={isMoney(v.claimed) ? `Up to ${fmtMoney(Number(v.claimed))}` : undefined}
               >
                 <div className="relative">
-                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">$</span>
+                  <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">{CURRENCY_SYMBOL}</span>
                   <input {...f.bind('approved')} inputMode="decimal" autoComplete="off" aria-required className={`${INPUT} pl-7 tabular-nums`} />
                 </div>
               </Field>

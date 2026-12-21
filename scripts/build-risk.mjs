@@ -18,7 +18,7 @@ const parts = read('data/claim_parts.csv')
 const policy = new Map(policies.map((p) => [p.policy_id, p]))
 
 /** Groups with fewer claims than this are shown, but never chosen as "the most dangerous". */
-const ENOUGH = 300
+const ENOUGH = 120
 const WEATHER = { rain: 'rain', flood: 'flooding', fog: 'fog', hail: 'hail', heat: 'extreme heat' }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
@@ -82,6 +82,15 @@ const vehicles = ranked(
   ),
 )
 
+const allPremium = policies.reduce((a, p) => a + +p.premium, 0)
+const overall = (100 * claims.reduce((a, c) => a + +c.approved, 0)) / allPremium
+/** Small states have few claims, so their raw rate swings wildly. Blend it towards the national
+ * rate by how much evidence there is (a standard actuarial credibility weight): 100 claims = half. */
+const CREDIBLE = 100
+const credible = (g) => {
+  const z = g.claims.length / (g.claims.length + CREDIBLE)
+  return Math.round(z * ((100 * g.paid) / g.premium) + (1 - z) * overall)
+}
 const states = ranked(
   Object.fromEntries(
     Object.entries(group((p) => p.state)).map(([k, g]) => {
@@ -95,7 +104,7 @@ const states = ranked(
       for (const c of g.claims) { bodies[c.body_type].paid += paid(c); bodies[c.body_type].n++ }
       const vehicle = Object.entries(bodies).filter(([, b]) => b.n >= 12).sort((a, b) => b[1].paid / b[1].premium - a[1].paid / a[1].premium)[0]
       return [k, {
-        id: k, ...stat(g),
+        id: k, ...stat(g), rate: credible(g), raw: Math.round((100 * g.paid) / g.premium),
         month: MONTHS[worst], months: months.map((v) => Math.round((1200 * v) / g.premium)),
         weather: bad.name, weatherShare: +((bad.share * badPaid) / g.paid).toFixed(3),
         vehicle: vehicle?.[0] ?? null,

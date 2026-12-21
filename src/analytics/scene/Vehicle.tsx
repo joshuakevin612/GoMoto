@@ -7,6 +7,7 @@ import { danger, type VehicleRisk } from '../risk'
 import { getApp, setApp, useApp } from '../store'
 import { beat, boot, reducedMotion, story, warming } from '../story'
 import { loadModel, trim, warm } from './models'
+import { stage } from './Theatre'
 
 type Move = [number, number, number]
 /** Which way each part travels when the vehicle comes apart (metres on a 4 m car). Left is +x, the nose +z. */
@@ -20,8 +21,13 @@ const APART_BIKE: Record<string, Move> = {
   handlebar: [0, 0.42, 0.05], headlight: [0, 0.3, 0.42], mirrors: [0.16, 0.62, 0.02], front_fork: [0, 0.1, 0.36], fuel_tank: [0, 0.42, 0], rear_cowl: [0, 0.2, -0.42],
   side_panels: [0.36, 0, -0.06], exhaust: [-0.42, -0.04, -0.1], engine: [0, 0, 0], wheels: [0, 0, 0.5], shell: [0, 0.06, -0.04],
 }
-const BIKES = ['scooter', 'motorcycle']
-const CLAY = new THREE.Color('#b4bab6')
+/** The autorickshaw: three wheels, an open cabin, the engine under the back seat. */
+const APART_AUTO: Record<string, Move> = {
+  roof: [0, 0.75, -0.05], windscreen: [0, 0.5, 0.45], front_panel: [0, 0.08, 0.62], headlight: [0, 0.32, 0.7], handlebar: [0, 0.55, 0.22],
+  seats: [0, 0.42, -0.1], rear_body: [0, 0.12, -0.6], engine: [0, -0.05, -0.75], tail_lights: [0.3, 0.2, -0.85], side_panels: [0, 0.22, 0], wheels: [0.42, 0, 0.3],
+}
+const BIKES = ['scooter', 'motorcycle', 'cruiser']
+const CLAY = new THREE.Color('#6a7472')
 
 interface Part { id: string; node: THREE.Object3D; move: THREE.Vector3; centre: THREE.Vector3; delay: number; rank: number; uMix: { value: number }; uColor: { value: THREE.Color } }
 interface Built { id: string; object: THREE.Group; parts: Part[]; length: number; height: number; lift: number }
@@ -61,7 +67,7 @@ function build(id: string, scene: THREE.Object3D, risk: VehicleRisk): Built {
   if (hit) return hit
   scene.updateMatrixWorld(true)
   const size = new THREE.Box3().setFromObject(scene).getSize(new THREE.Vector3())
-  const bike = BIKES.includes(id), table = bike ? APART_BIKE : APART, scale = bike ? 1 : 0.55 + 0.45 * (size.z / 4)
+  const bike = BIKES.includes(id), auto = id === 'auto', table = auto ? APART_AUTO : bike ? APART_BIKE : APART, scale = bike || auto ? 1 : 0.55 + 0.45 * (size.z / 4)
   const most = risk.parts[0].claims, least = risk.parts[risk.parts.length - 1].claims
   const object = new THREE.Group(), parts: Part[] = []
   for (const child of [...scene.children]) {
@@ -86,13 +92,13 @@ function build(id: string, scene: THREE.Object3D, risk: VehicleRisk): Built {
   // Outer panels leave first, the insides last.
   const far = Math.max(...parts.map((p) => p.move.length()))
   for (const p of parts) p.delay = 0.32 * (1 - p.move.length() / far)
-  const out: Built = { id, object, parts, length: size.z, height: size.y, lift: bike ? 0.06 : 0.46 * scale }
+  const out: Built = { id, object, parts, length: size.z, height: size.y, lift: bike ? 0.06 : auto ? 0.2 : 0.46 * scale }
   built.set(scene, out)
   return out
 }
 
 export function Vehicle() {
-  const root = useRef<THREE.Group>(null), slot = useRef<THREE.Group>(null), shade = useRef<THREE.Group>(null), sun = useRef<THREE.DirectionalLight>(null)
+  const root = useRef<THREE.Group>(null), slot = useRef<THREE.Group>(null), shade = useRef<THREE.Group>(null)
   const vehicle = useApp((s) => s.vehicle), risk = useApp((s) => s.risk)
   const { gl, camera, scene } = useThree()
   const now = useRef<Built | null>(null), next = useRef<Built | null>(null)
@@ -116,7 +122,7 @@ export function Vehicle() {
 
   useFrame(({ camera: cam }, dt) => {
     const g = root.current!, step = Math.min(dt, 0.05)
-    const shown = story.t > 0.298 && story.t < 0.785
+    const shown = story.screen === 'vehicles'
     g.visible = shown || warming()
     const leaving = getApp().vehicle !== getApp().shownVehicle
     if (!shown) shift.current = leaving ? -1 : 0
@@ -135,13 +141,17 @@ export function Vehicle() {
       trim(`vehicles/${now.current.id}.glb`)
     }
     const v = now.current, app = getApp()
-    sun.current!.intensity = shown ? 2.1 * beat('studioUp') * (1 - beat('studioDown')) : 0
     if (!v || !shown) return
+    const apart = beat('separate'), colour = beat('colour')
+    Object.assign(stage, {
+      house: 1, height: v.height * (0.45 + 0.2 * apart),
+      reach: Math.max(v.length / 2, 0.9) * (1 + apart * (BIKES.includes(v.id) ? 0.45 : 0.6)),
+      rate: app.risk?.vehicles.find((x) => x.id === v.id)?.rate ?? 100,
+    })
 
     // The old one drives out of shot, the new one drives in.
     const s = shift.current, out = s < 0 ? -(s * s) : 1 - Math.sqrt(1 - s * s)
     right.setFromMatrixColumn(cam.matrixWorld, 0).setY(0).normalize()
-    const apart = beat('separate'), colour = beat('colour')
     slot.current!.position.copy(right).multiplyScalar(out * app.direction * (v.length * 2.6 + 2))
     slot.current!.position.y = v.lift * apart
     shade.current!.position.set(slot.current!.position.x, 0.002, slot.current!.position.z)
@@ -164,11 +174,10 @@ export function Vehicle() {
 
   return (
     <>
-      <directionalLight ref={sun} position={[4, 7, 3.5]} color="#fff6ea" intensity={0} />
       <group ref={root}>
       <group ref={slot} />
       <group ref={shade}>
-        <ContactShadows scale={11} far={2.6} blur={2.1} opacity={0.52} resolution={512} color="#1c2a28" />
+        <ContactShadows scale={11} far={2.6} blur={2.1} opacity={0.7} resolution={512} color="#050b0c" />
       </group>
       </group>
     </>

@@ -1,5 +1,5 @@
-/* Analytics. Night for people, studio for vehicles, night again for the map: --studio goes 0% to 100%
-   with the light in the scene, and every ink colour is mixed from it. Colour is only ever danger. */
+/* Analytics. Three screens on one dark stage: people and vehicles under a spotlight, the map at night.
+   Colour is only ever danger, green (cheap to cover) through amber to red (a liability). */
 .an {
   --night: #0a1619;
   --light: #dde1dc;
@@ -65,10 +65,11 @@
 .an-find p { position: absolute; top: calc(100% + 10px); left: 0; width: 17rem; font-size: 0.875rem; color: var(--fg); }
 
 /* ---------- words ---------- */
-.an-intro { position: absolute; left: var(--edge); bottom: clamp(40px, 8vh, 88px); z-index: 2; width: min(40rem, calc(100% - 2 * var(--edge))); }
-.an-intro h1 { max-width: 9.5em; }
-.an-intro p { max-width: 27rem; margin-top: 24px; font-size: 1.125rem; color: var(--soft); }
-.an-intro .an-cue { margin-top: 40px; font-size: 1rem; color: var(--fg); }
+.an .an-ask { position: absolute; left: var(--edge); top: clamp(92px, 13vh, 132px); z-index: 2; max-width: 11.5em; font-size: clamp(2rem, 3.5vw, 3.5rem); line-height: 1.02; }
+.an-cue { position: absolute; left: 50%; bottom: clamp(28px, 6vh, 64px); z-index: 2; display: grid; justify-items: center; gap: 14px; font-size: 1rem; transform: translateX(-50%); white-space: nowrap; }
+.an-cue::after { content: ''; width: 1px; height: 44px; background: linear-gradient(var(--fg), transparent); animation: an-drip 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite; transform-origin: top; }
+@keyframes an-drip { 0% { transform: scaleY(0); } 45% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+.an-shown { margin-top: 10px !important; font-size: 0.9375rem; color: var(--soft); }
 
 .an-left { position: absolute; left: var(--edge); bottom: clamp(36px, 7vh, 76px); z-index: 2; width: min(23rem, calc(100% - 2 * var(--edge))); }
 .an-right { position: absolute; right: var(--edge); bottom: clamp(36px, 7vh, 76px); z-index: 2; width: min(21rem, calc(100% - 2 * var(--edge))); }
@@ -122,7 +123,7 @@
 /* ---------- labels on the models ---------- */
 .an-labels { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
 .an-tag, .an-lead, .an-pin { position: absolute; top: 0; left: 0; white-space: nowrap; will-change: transform; }
-.an-tag { padding: 1px 8px; background: color-mix(in srgb, var(--light) 88%, transparent); font-size: 0.9375rem; font-weight: 500; opacity: 0; }
+.an-tag { padding: 2px 9px; background: rgb(6 13 15 / 0.78); font-size: 0.9375rem; font-weight: 500; opacity: 0; }
 .an-tag[data-first] { font-size: 1.125rem; font-weight: 650; }
 .an-lead { height: 1px; background: var(--fg); transform-origin: 0 0; opacity: 0; }
 .an-lead::before { content: ''; position: absolute; left: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: var(--fg); }
@@ -132,10 +133,16 @@
 
 /* ---------- states ---------- */
 .an-scrim { position: absolute; inset: 0 0 0 auto; width: 44%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--night) 94%, transparent) 46%); pointer-events: none; }
-.an-right-full { top: 104px; bottom: clamp(28px, 5vh, 52px); width: min(20rem, calc(100% - 2 * var(--edge))); display: flex; flex-direction: column; justify-content: center; }
-.an-states .an-verdict { margin-top: 14px !important; color: var(--soft); font-size: 1rem; }
-.an-states ol { margin: 22px 0 18px; }
-.an-states li button { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 12px; width: 100%; padding: clamp(0px, calc((100vh - 840px) / 40), 5px) 0; transition: color 0.2s; color: var(--soft); }
+.an-right-full { top: 100px; bottom: clamp(28px, 5vh, 52px); width: min(21rem, calc(100% - 2 * var(--edge))); display: flex; flex-direction: column; }
+.an-states { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.an-states .an-verdict { margin-top: 12px !important; color: var(--soft); font-size: 1rem; }
+.an-legend { display: grid; grid-template-columns: 1fr 1fr; row-gap: 6px; margin-top: 20px; font-size: 0.8125rem; color: var(--soft); }
+.an-legend i { grid-column: 1 / -1; height: 6px; border-radius: 3px; }
+.an-legend span:last-child { justify-self: end; }
+/* All 34 states: the list scrolls inside the panel and fades at its edges. */
+.an-states ol { flex: 1; min-height: 0; margin: 18px 0 14px; padding-right: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent;
+  mask-image: linear-gradient(transparent, #000 14px, #000 calc(100% - 28px), transparent); }
+.an-states li button { display: grid; grid-template-columns: 14px 1fr auto; align-items: center; gap: 12px; width: 100%; padding: 5px 0; transition: color 0.2s; color: var(--soft); }
 .an-states li button:hover, .an-states li [data-on] { color: var(--fg); }
 .an-states li i { width: 10px; height: 10px; border-radius: 50%; }
 .an-states li b { font-weight: 500; }
@@ -144,7 +151,7 @@
 .an-state > p + p, .an-state .an-months + p { margin-top: 12px; }
 .an-months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; align-items: end; height: 76px; margin: 32px 0 42px; }
 .an-months i { position: relative; background: #54686c; }
-.an-months [data-on] { background: #c92a1c; }
+.an-months [data-on] { background: #d1352a; }
 .an-months span { position: absolute; top: calc(100% + 6px); left: 50%; font-size: 0.8125rem; font-style: normal; color: var(--soft); transform: translateX(-50%); }
 .an-months [data-on] span { color: var(--fg); }
 .an-foot { position: absolute; left: var(--edge); bottom: clamp(24px, 4vh, 40px); z-index: 2; display: flex; gap: 28px; font-size: 0.9375rem; color: var(--soft); }
@@ -183,6 +190,8 @@
   .an-figure { margin-top: 12px !important; }
   .an-verdict { margin-top: 14px !important; }
   [data-words='person'] .an-left, [data-words='vehicle'] .an-left { bottom: 208px; }
+  .an .an-ask { top: 76px; font-size: 1.625rem; max-width: 13em; }
+  .an-cue { bottom: 28px; }
   .an-right { left: var(--edge); right: var(--edge); bottom: 20px; width: auto; }
   .an-bars { height: 92px; margin-top: 12px; }
   .an-compare > .an-note { display: none; }
@@ -192,9 +201,10 @@
   .an-scrim { inset: auto 0 0; width: auto; height: 66%; background: linear-gradient(transparent, var(--night) 30%); }
   /* The list below names the rest. */
   .an-labels > div:nth-child(2), .an-labels > div:nth-child(3) { display: none; }
-  .an-right-full { top: auto; max-height: 48vh; scrollbar-width: none; overflow-y: auto; justify-content: flex-start; bottom: 56px; }
+  .an-right-full { top: auto; height: 46vh; bottom: 56px; }
+  .an-legend { margin-top: 10px; }
   .an-right-full:has(.an-state) { max-height: 56vh; }
-  .an-states ol { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; margin: 14px 0; }
+  .an-states ol { display: grid; grid-template-columns: 1fr 1fr; align-content: start; column-gap: 24px; margin: 10px 0; }
   .an-states li button { padding: 3px 0; gap: 8px; font-size: 0.875rem; }
   .an-states h2 br { display: none; }
   .an-states .an-verdict { margin-top: 8px !important; font-size: 0.9375rem; }
@@ -204,8 +214,7 @@
   .an-foot span { display: none; }
 }
 @media (max-height: 760px) and (min-width: 821px) {
-  .an-states li button { font-size: 0.9375rem; line-height: 1.35; }
-  .an-states > .an-note { display: none; }
+  .an-states li button { font-size: 0.9375rem; line-height: 1.35; padding: 3px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .an *, .an *::after { animation: none !important; transition-duration: 0.01ms !important; }
