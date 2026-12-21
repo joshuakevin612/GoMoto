@@ -1,30 +1,13 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
 import type { ClaimStatus, PolicyStatus } from './data/mock'
 import { useData } from './data/store'
 import { useCountUp, useSlidingIndicator } from './motion'
-
-/**
- * Chart colours. Recharts writes these into SVG attributes, where CSS variables
- * are not reliable, so they mirror the tokens in index.css by hand.
- * Red/steel pair validated for colour-vision deficiency on #ffffff.
- */
-export const VIZ = {
-  surface: '#ffffff',
-  ink: '#1a1a1c',
-  inkMuted: '#5f5f66',
-  grid: '#eeede9',
-  axis: '#c9c8c2',
-  premium: '#c8102e',
-  claims: '#2f6fb3',
-  bar: '#3d3d43',
-  good: '#18632d',
-  bad: '#912018',
-}
+import { useViz } from './theme'
 
 // ---------- buttons ----------
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 const BTN: Record<Variant, string> = {
-  primary: 'btn-primary bg-accent text-white hover:bg-accent-hover border border-transparent',
+  primary: 'btn-primary bg-accent text-on-accent font-medium hover:bg-accent-hover border border-transparent',
   secondary: 'bg-paper text-fg border border-line-strong hover:bg-canvas',
   ghost: 'bg-transparent text-fg-muted border border-transparent hover:bg-canvas hover:text-fg',
   danger: 'bg-paper text-error border border-line-strong hover:bg-st-red-bg',
@@ -62,18 +45,44 @@ export function Panel({
   flush?: boolean
 }) {
   return (
-    <section className={`rounded-lg border border-line bg-paper ${flush ? '' : 'p-6'} ${className}`}>
+    <section className={`spot rounded-lg border border-line bg-paper ${flush ? '' : 'p-6'} ${className}`}>
       {(title || action) && (
-        <header className={`flex items-start justify-between gap-4 ${flush ? 'px-6 pb-4 pt-5' : 'mb-5'}`}>
+        <header className={`flex items-start justify-between gap-4 ${flush ? 'px-6 pb-5 pt-6' : 'mb-6'}`}>
           <div>
-            {title && <h2 className="text-[15px] font-semibold">{title}</h2>}
-            {subtitle && <p className="mt-0.5 text-[13px] text-fg-muted">{subtitle}</p>}
+            {title && <h2 className="t-heading text-[1.1875rem]">{title}</h2>}
+            {subtitle && <p className="mt-1.5 text-[13px] text-fg-muted">{subtitle}</p>}
           </div>
           {action}
         </header>
       )}
       {children}
     </section>
+  )
+}
+
+/**
+ * Twelve months as a small line that draws itself in, with a soft fill below and a dot on the latest month.
+ * Purely a picture: the figure and its change beside it carry the meaning.
+ */
+function Sparkline({ values, color }: { values: number[]; color: string }) {
+  const id = useId()
+  const W = 120, H = 36, pad = 3
+  const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * W, pad + (1 - (v - lo) / span) * (H - pad * 2)] as const)
+  const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('')
+  const [lx, ly] = pts[pts.length - 1]
+  return (
+    <svg aria-hidden viewBox={`-4 0 ${W + 8} ${H}`} className="spark pointer-events-none absolute bottom-5 right-6 h-9 w-[34%] max-w-36 overflow-visible">
+      <defs>
+        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor={color} stopOpacity="0.28" />
+          <stop offset="1" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path className="spark-fill" d={`${line}L${W},${H}L0,${H}Z`} fill={`url(#${id})`} />
+      <path className="spark-line" d={line} pathLength={1} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      <circle className="spark-dot" cx={lx} cy={ly} r={2.6} fill={color} />
+    </svg>
   )
 }
 
@@ -88,26 +97,31 @@ export function Stat({
   format,
   change,
   good,
+  trend,
 }: {
   label: string
   value: number
   format: (n: number) => string
   change: string
   good?: boolean
+  /** The last twelve months, oldest first: drawn as a sparkline in the corner. */
+  trend?: number[]
 }) {
   const shown = useCountUp(value)
+  const viz = useViz()
   return (
-    <div className="bg-paper px-6 py-5">
+    <div className="spot relative bg-paper px-6 py-6">
+      {trend && <Sparkline values={trend} color={good === undefined ? viz.inkMuted : good ? viz.good : viz.bad} />}
       <div className="text-[13px] text-fg-muted">{label}</div>
-      <div className="mt-1.5 text-[28px] font-semibold leading-tight tracking-tight tabular-nums" aria-label={format(value)}>
+      <div className="t-heading mt-3 text-[2.125rem] tabular-nums" aria-label={format(value)}>
         {format(shown)}
       </div>
-      <div className="mt-1 text-[13px] tabular-nums text-fg-muted">
+      <div className="mt-2 text-[13px] tabular-nums text-fg-muted">
         {good === undefined ? (
           change
         ) : (
           <>
-            <span className="font-medium" style={{ color: good ? VIZ.good : VIZ.bad }}>
+            <span className="font-medium" style={{ color: good ? viz.good : viz.bad }}>
               {change.split(' ')[0]}
             </span>{' '}
             {change.split(' ').slice(1).join(' ')}
@@ -297,16 +311,16 @@ export function NoticeBar() {
   return (
     <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-5 z-40 flex justify-center px-4">
       {notice && (
-        <div key={notice.at} className="notice pointer-events-auto relative flex items-center gap-4 overflow-hidden rounded-lg bg-fg py-2 pl-4 pr-2 text-sm text-white shadow-[0_8px_24px_rgb(0_0_0/0.18)]">
-          {notice.undo && <span aria-hidden className="notice-timer absolute inset-x-0 bottom-0 h-0.5 bg-white/40" style={{ animationDuration: `${NOTICE_MS}ms` }} />}
+        <div key={notice.at} className="notice pointer-events-auto relative flex items-center gap-4 overflow-hidden rounded-lg bg-notice py-2 pl-4 pr-2 text-sm text-on-notice shadow-[0_8px_24px_rgb(0_0_0/0.18)]">
+          {notice.undo && <span aria-hidden className="notice-timer absolute inset-x-0 bottom-0 h-0.5 bg-on-notice/40" style={{ animationDuration: `${NOTICE_MS}ms` }} />}
           <span>{notice.text}</span>
           <span className="flex gap-1">
             {notice.undo && (
-              <button type="button" onClick={notice.undo} className="h-8 cursor-pointer rounded px-2.5 font-medium text-white underline-offset-2 hover:underline">
+              <button type="button" onClick={notice.undo} className="h-8 cursor-pointer rounded px-2.5 font-medium text-on-notice underline-offset-2 hover:underline">
                 Undo
               </button>
             )}
-            <button type="button" onClick={dismissNotice} className="h-8 cursor-pointer rounded px-2.5 text-white/70 hover:text-white">
+            <button type="button" onClick={dismissNotice} className="h-8 cursor-pointer rounded px-2.5 text-on-notice/70 hover:text-on-notice">
               Dismiss
             </button>
           </span>
@@ -358,7 +372,7 @@ export function DataTable<T>({
         <thead>
           <tr className="border-y border-line bg-canvas text-left text-[13px] text-fg-muted">
             {columns.map((c, i) => (
-              <th key={c.header} scope="col" className={`whitespace-nowrap py-2 font-medium ${pad(i)} ${c.numeric ? 'text-right' : ''} ${c.hideBelow ? HIDE[c.hideBelow] : ''}`}>
+              <th key={c.header} scope="col" className={`whitespace-nowrap py-2.5 font-medium ${pad(i)} ${c.numeric ? 'text-right' : ''} ${c.hideBelow ? HIDE[c.hideBelow] : ''}`}>
                 {c.header}
               </th>
             ))}
@@ -380,7 +394,7 @@ export function DataTable<T>({
               className={`border-b border-line last:border-b-0 ${onOpen ? 'cursor-pointer hover:bg-canvas' : ''} ${flashId === rowKey(r) ? 'row-flash' : ''}`}
             >
               {columns.map((c, i) => (
-                <td key={c.header} className={`py-2.5 align-middle ${pad(i)} ${c.numeric ? 'text-right tabular-nums' : ''} ${c.hideBelow ? HIDE[c.hideBelow] : ''}`}>
+                <td key={c.header} className={`py-3 align-middle ${pad(i)} ${c.numeric ? 'text-right tabular-nums' : ''} ${c.hideBelow ? HIDE[c.hideBelow] : ''}`}>
                   {i === 0 && onOpen ? (
                     <button
                       type="button"
@@ -435,7 +449,7 @@ export function Pager({ page, pages, onPage, total, noun }: { page: number; page
 }
 
 export function Mono({ children }: { children: ReactNode }) {
-  return <span className="whitespace-nowrap font-mono text-[13px] text-fg-muted">{children}</span>
+  return <span className="whitespace-nowrap text-[13px] tabular-nums text-fg-muted">{children}</span>
 }
 
 // ---------- dates for <input type="date"> (local time, no UTC shift) ----------

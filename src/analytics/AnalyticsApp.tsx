@@ -315,7 +315,7 @@ export default function AnalyticsApp() {
           </div>
 
           <header className="an-top">
-            <Link to="/" className="an-logo">GoMoto</Link>
+            <Link to="/" className="an-logo wordmark"><span style={{ color: 'var(--lamp)' }}>Go</span>Moto</Link>
             <nav aria-label="Screens">
               {MENU.map(([id, label]) => <button key={id} type="button" aria-current={screen === id || undefined} onClick={() => cutTo(id)}>{label}</button>)}
             </nav>

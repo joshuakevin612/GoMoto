@@ -149,7 +149,7 @@ export default function Callouts({ targets, reveal, bounds }: Props) {
           className="absolute left-0 top-0 whitespace-nowrap will-change-transform [text-shadow:0_1px_8px_rgb(0_0_0/0.9)]"
           style={{ opacity: 0 }}
         >
-          <div className="font-display text-[11px] font-semibold leading-tight text-white md:text-[15px]">{t.title}</div>
+          <div className="text-[11px] font-semibold leading-tight text-white md:text-[15px]">{t.title}</div>
           <div className="hidden text-xs leading-tight text-white/80 md:block">{t.detail}</div>
         </div>
       ))}

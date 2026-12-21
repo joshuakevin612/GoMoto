@@ -143,3 +143,38 @@ export function installRipples(root: Document = document) {
     root.removeEventListener('click', onClick)
   }
 }
+
+/**
+ * True once the element has scrolled a quarter into view, and stays true. Charts mount then, so their
+ * draw-in plays where it can be seen instead of below the fold on page load.
+ */
+export function useSeen<T extends Element>() {
+  const ref = useRef<T>(null)
+  const [seen, setSeen] = useState(false)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || seen) return
+    if (typeof IntersectionObserver === 'undefined') return setSeen(true)
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && setSeen(true), { threshold: 0.25 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [seen])
+  return [ref, seen] as const
+}
+
+/**
+ * The stage spotlight, in miniature: cards marked `.spot` catch a soft warm light, and a lit edge, where the
+ * pointer is. One delegated listener writes the pointer position into --mx/--my on the card under it.
+ */
+export function installSpotlight(root: Document = document) {
+  if (typeof matchMedia !== 'undefined' && !matchMedia('(hover: hover)').matches) return () => {}
+  const onMove = (e: PointerEvent) => {
+    const card = (e.target as Element | null)?.closest<HTMLElement>('.dash .spot')
+    if (!card) return
+    const r = card.getBoundingClientRect()
+    card.style.setProperty('--mx', `${e.clientX - r.left}px`)
+    card.style.setProperty('--my', `${e.clientY - r.top}px`)
+  }
+  root.addEventListener('pointermove', onMove, { passive: true })
+  return () => root.removeEventListener('pointermove', onMove)
+}

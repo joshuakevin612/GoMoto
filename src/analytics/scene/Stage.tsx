@@ -10,7 +10,7 @@ import { mapView, Relief, sunk } from './Relief'
 import { stage, Theatre } from './Theatre'
 import { anchors, Vehicle, vehicleSize } from './Vehicle'
 
-const NIGHT = new THREE.Color('#0a1619'), HALL = new THREE.Color('#060d0f')
+const NIGHT = new THREE.Color('#0a1416'), HALL = new THREE.Color('#060d0f')
 
 export type Project = (v: THREE.Vector3) => { x: number; y: number }
 /** What the page needs each frame to place its words and labels. */

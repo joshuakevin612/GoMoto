@@ -8,19 +8,15 @@ import { CAPTIONS, DAMPING, MAX_SPEED, PAGES } from './timeline'
 
 function Logo({ className = '' }: { className?: string }) {
   return (
-    <span className={`font-black italic tracking-tight ${className}`}>
-      <span className="text-race transition-colors duration-300 [[data-finish]_&]:text-white">GO</span>MOTO
+    <span className={`wordmark ${className}`}>
+      <span className="text-lamp">GO</span>MOTO
     </span>
   )
 }
 
+/** The small line over each caption: what this moment is. */
 function Kicker({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="mb-3 flex items-center gap-3 text-xs font-bold uppercase tracking-[0.3em] text-white">
-      <span className="h-0.5 w-8 bg-race" />
-      {children}
-    </div>
-  )
+  return <p className="t-label mb-4 text-lamp">{children}</p>
 }
 
 /** One pinned caption. Scene.tsx fades and slides it from the scroll position (see CAPTIONS). */
@@ -28,7 +24,7 @@ function Caption({ id, className, children }: { id: keyof typeof CAPTIONS; class
   return (
     <section
       data-caption={id}
-      className={`absolute inset-0 flex px-6 will-change-transform [text-shadow:0_2px_24px_rgb(0_0_0/0.55)] md:px-16 ${className}`}
+      className={`absolute inset-0 flex px-[var(--edge)] will-change-transform [text-shadow:0_2px_28px_rgb(0_0_0/0.6)] ${className}`}
       style={id === 'hero' ? undefined : { opacity: 0, visibility: 'hidden' }}
     >
       {children}
@@ -42,39 +38,41 @@ function Captions() {
   return (
     <div className="pointer-events-none absolute inset-0 z-20 select-none overflow-hidden">
       <Caption id="hero" className="flex-col items-center justify-center text-center">
-        <p className="mb-4 text-xs font-bold uppercase tracking-[0.4em] text-white">Motor insurance · by GoDB</p>
-        <h1 className="text-7xl leading-none md:text-[10rem]">
+        {/* A soft dark pool behind the words, so they read over the floodlit haze. */}
+        <div aria-hidden className="absolute left-1/2 top-1/2 -z-10 h-[85vh] w-[min(120vw,78rem)] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(closest-side,rgb(10_20_22/0.82),rgb(10_20_22/0.55)_55%,transparent)]" />
+        <p className="t-label text-lamp">Motor insurance · by GoDB</p>
+        <h1 className="mt-6 text-[clamp(4.5rem,13vw,11rem)]">
           <Logo />
         </h1>
-        <p className="mt-6 max-w-xl text-lg text-white/90 md:text-2xl">
+        <p className="t-lead mt-8 max-w-[34rem] text-white/80">
           Motor insurance built like a race car. Fast, precise, every part accounted for.
         </p>
-        <div className="absolute bottom-10 flex flex-col items-center gap-2 text-xs uppercase tracking-[0.3em] text-white/70">
+        <div className="t-label absolute bottom-[var(--low)] flex flex-col items-center gap-3 text-white/60">
           Scroll to start
-          <span className="h-10 w-px animate-pulse bg-gradient-to-b from-race to-transparent" />
+          <span className="h-10 w-px animate-pulse bg-gradient-to-b from-lamp to-transparent" />
         </div>
       </Caption>
 
-      <Caption id="drive" className="items-end pb-24">
-        <div className="max-w-md">
+      <Caption id="drive" className="items-end pb-[var(--low)]">
+        <div className="max-w-[34rem]">
           <Kicker>Lights out</Kicker>
-          <h2 className="text-4xl font-black uppercase italic md:text-6xl">From zero to covered.</h2>
-          <p className="mt-3 text-white/85">Quotes, policies and claims, moving at race pace.</p>
+          <h2 className="t-heading text-[clamp(2.75rem,5.4vw,4.75rem)]">From zero to covered.</h2>
+          <p className="t-lead mt-5 text-white/80">Quotes, policies and claims, moving at race pace.</p>
         </div>
       </Caption>
 
-      <Caption id="spin" className="items-start justify-end pt-24 text-right">
-        <div className="flex max-w-md flex-col items-end">
+      <Caption id="spin" className="items-start justify-end pt-[var(--high)] text-right">
+        <div className="flex max-w-[34rem] flex-col items-end">
           <Kicker>360° view</Kicker>
-          <h2 className="text-4xl font-black uppercase italic md:text-6xl">See the whole picture.</h2>
-          <p className="mt-3 text-white/85">Every vehicle, every policy, every angle on one dashboard.</p>
+          <h2 className="t-heading text-[clamp(2.75rem,5.4vw,4.75rem)]">See the whole picture.</h2>
+          <p className="t-lead mt-5 text-white/80">Every vehicle, every policy, every angle on one dashboard.</p>
         </div>
       </Caption>
 
-      <Caption id="explode" className="items-end pb-14">
-        <div className="max-w-sm">
+      <Caption id="explode" className="items-end pb-[var(--low)]">
+        <div className="max-w-[30rem]">
           <Kicker>Breakdown</Kicker>
-          <h2 className="text-3xl font-black uppercase italic md:text-5xl">Every part. Covered.</h2>
+          <h2 className="t-heading text-[clamp(2.5rem,4.6vw,4rem)]">Every part. Covered.</h2>
         </div>
       </Caption>
     </div>
@@ -92,22 +90,18 @@ function FinishBanner() {
       className="absolute left-1/2 top-1/2 z-[25] w-[min(92vw,64rem)] text-center"
       style={{ opacity: 0, visibility: 'hidden', pointerEvents: 'none', transform: 'translate(-50%, -50%) scale(0.55)', transformOrigin: 'center' }}
     >
-      <div className="mb-4 flex items-center justify-center gap-3 text-xs font-bold uppercase tracking-[0.3em] text-white/80">
-        <span className="h-0.5 w-8 bg-white/80" />
-        Pit lane open
-        <span className="h-0.5 w-8 bg-white/80" />
-      </div>
-      <h2 className="text-6xl font-black uppercase italic leading-[0.9] text-white [text-shadow:0_6px_40px_rgb(0_0_0/0.25)] md:text-[9rem]">
+      <p className="t-label text-lamp">Pit lane open</p>
+      <h2 className="t-display mt-6 text-[clamp(3.75rem,10vw,9rem)] text-white">
         Ready to race?
       </h2>
-      <p className="mx-auto mt-6 max-w-lg text-lg text-white/85 md:text-xl">Policies, claims and the whole book, in one dashboard.</p>
+      <p className="t-lead mx-auto mt-6 max-w-[30rem] text-white/80">Policies, claims and the whole book, in one dashboard.</p>
       <Link
         to="/dashboard"
-        className="mt-8 inline-block -skew-x-12 bg-ink px-10 py-4 text-lg font-bold uppercase tracking-widest text-white transition-colors duration-200 hover:bg-white hover:text-race"
+        className="mt-10 inline-flex h-14 items-center rounded-full bg-lamp px-9 text-[1.0625rem] font-semibold text-ink shadow-[0_10px_40px_-10px_rgb(242_201_138/0.6)] transition-[background-color,transform] duration-200 hover:-translate-y-0.5 hover:bg-lamp-bright"
       >
-        <span className="inline-block skew-x-12">Insure now</span>
+        Insure now
       </Link>
-      <p className="mt-8 text-[10px] text-white/60">
+      <p className="mx-auto mt-12 max-w-[40rem] text-xs leading-relaxed text-white/45">
         Car model: "2026 Redbull RB22" by Dave Love SketchFab (Tyler_Dave), CC BY 4.0, via Sketchfab. Circuit photography and surface scans: Poly Haven, CC0.
       </p>
     </div>
@@ -116,18 +110,18 @@ function FinishBanner() {
 
 export default function LandingPage() {
   return (
-    <div id="landing-root" className="fixed inset-0">
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-6 pt-5 pb-10 md:px-16">
+    <div id="landing-root" className="fixed inset-0 [--edge:clamp(24px,6vw,96px)] [--high:clamp(88px,14vh,140px)] [--low:clamp(48px,10vh,112px)]">
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-center justify-between px-[var(--edge)] pt-7 pb-10">
         <div id="header-shade" className="absolute inset-0 -z-10 bg-gradient-to-b from-ink/60 to-transparent" />
-        <Logo className="text-2xl" />
+        <Logo className="text-[1.375rem]" />
       </header>
       {/* Part labels render here (not inside the scroll container) so they stay pinned to the car. */}
       <div id="label-layer" className="pointer-events-none absolute inset-0 z-10 overflow-hidden" />
-      {/* The finish: the red field the 3D scene shrinks away into (it sits behind the canvas). */}
+      {/* The finish: a dark stage under one warm lamp, the 3D scene shrinks away into it (it sits behind the canvas). */}
       <div
         id="red-wash"
         className="pointer-events-none absolute inset-0"
-        style={{ opacity: 0, background: 'radial-gradient(120% 90% at 50% 55%, #e10600 0%, #b00500 55%, #6e0300 100%)' }}
+        style={{ opacity: 0, background: 'radial-gradient(70% 60% at 50% 45%, #3b3527 0%, #1a2321 45%, #0a1416 100%)' }}
       />
       <Captions />
       <FinishBanner />

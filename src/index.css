@@ -1,14 +1,18 @@
 @import "tailwindcss";
 
 @theme {
-  --color-race: #e10600;
-  --color-race-dark: #9b0400;
-  --color-asphalt: #15151a;
-  --color-ink: #0a0a0c;
-  --color-lane: #ffd400;
-  --font-display: "Titillium Web", system-ui, sans-serif;
+  /* The night stage, shared by the landing page and Analytics. Lamp is the one accent (the spotlight before
+     liability tints it); red belongs to the risk scale and the trackside boards, not to the interface. */
+  --color-ink: #0a1416;
+  --color-lamp: #f2c98a;
+  --color-lamp-bright: #f8dcae;
+  --color-mist: #a9b8b6;
+  /* Two typefaces for the whole site: Archivo for headings, figures and the wordmark; Geist for everything else. */
+  --font-display: "Archivo", system-ui, sans-serif;
 
-  /* Dashboard (light). Accent marks the primary action, the current page and nothing else. */
+  /* Dashboard. These are the light values; `.dash` swaps in the night stage below unless data-theme="light".
+     Accent (Lamp) marks the primary action, the current page and nothing else. Risk means cost and liability
+     and nothing else: the same green to amber to red as Analytics. */
   --color-paper: #ffffff;
   --color-canvas: #f6f6f4;
   --color-line: #e6e5e1;
@@ -16,12 +20,19 @@
   --color-fg: #1a1a1c;
   --color-fg-muted: #5f5f66;
   --color-fg-subtle: #8b8b92;
-  --color-accent: #c8102e;
-  --color-accent-hover: #a50d26;
-  --color-accent-soft: #fbeced;
-  --color-steel: #2f6fb3;
-  --color-focus: #2f6fb3;
+  --color-accent: #c68a2e;
+  --color-accent-hover: #d39a40;
+  --color-accent-press: #a8731f;
+  --color-accent-soft: #f8eedc;
+  --color-accent-ink: #855510; /* accent as text: 4.5:1 on paper */
+  --color-on-accent: #1a1a1c;
+  --color-accent-glow: rgb(198 138 46 / 0.45);
+  --color-focus: #855510;
   --color-error: #b42318;
+  --color-risk: #c2392d;
+  --color-risk-ink: #a3261d;
+  --color-notice: #1a1a1c;
+  --color-on-notice: #ffffff;
 
   /* State colours, used only on status tags, each with its word. */
   --color-st-amber-bg: #fef3e2;
@@ -38,6 +49,8 @@
   --color-st-violet-fg: #4f3a8f;
 
   --font-ui: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Headings everywhere outside the landing hero: the wide Archivo of the Analytics stage. */
+  --font-head: "Archivo", system-ui, sans-serif;
 }
 
 html,
@@ -47,7 +60,8 @@ body,
   height: 100%;
   background: var(--color-ink);
   color: white;
-  font-family: var(--font-display);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
 }
 
 html,
@@ -56,11 +70,49 @@ body {
 }
 
 /* ---------- dashboard ---------- */
+
+/* Night stage: the dark theatre of Analytics, carried into the dashboard. The default. */
+.dash:not([data-theme="light"]) {
+  color-scheme: dark;
+  --color-paper: #111e21;
+  --color-canvas: #0a1416;
+  --color-line: #1f2f33;
+  --color-line-strong: #52666a;
+  --color-fg: #eef1ec;
+  --color-fg-muted: #a9b8b6;
+  --color-fg-subtle: #7d8f8e;
+  --color-accent: #f2c98a;
+  --color-accent-hover: #f6d7a6;
+  --color-accent-press: #dcb06d;
+  --color-accent-soft: rgb(242 201 138 / 0.13);
+  --color-accent-ink: #f2c98a;
+  --color-on-accent: #0a1416;
+  --color-accent-glow: rgb(242 201 138 / 0.35);
+  --color-focus: #f2c98a;
+  --color-error: #f07a6e;
+  --color-risk: #d1352a;
+  --color-risk-ink: #f0796d;
+  --color-notice: #eef1ec;
+  --color-on-notice: #0a1416;
+  --color-st-amber-bg: #33250f;
+  --color-st-amber-fg: #f0b45a;
+  --color-st-grey-bg: #1e2b2e;
+  --color-st-grey-fg: #b7c4c2;
+  --color-st-blue-bg: #13283a;
+  --color-st-blue-fg: #9cc3e6;
+  --color-st-green-bg: #12301f;
+  --color-st-green-fg: #7fd39c;
+  --color-st-red-bg: #3a1714;
+  --color-st-red-fg: #f4a097;
+  --color-st-violet-bg: #251e3d;
+  --color-st-violet-fg: #bdb0f0;
+}
 .dash {
   background: var(--color-canvas);
   color: var(--color-fg);
   font-family: var(--font-ui);
   font-size: 15px;
+  transition: background-color 300ms ease, color 300ms ease;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -111,13 +163,13 @@ body {
   transition-duration: 100ms;
 }
 .dash .btn-primary:not(:disabled):active {
-  background-color: #8f0b21;
+  background-color: var(--color-accent-press);
   box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.25);
 }
 @media (hover: hover) {
   .dash .btn-primary:not(:disabled):hover {
     transform: translateY(-1px);
-    box-shadow: 0 6px 16px -6px rgb(200 16 46 / 0.55);
+    box-shadow: 0 6px 18px -6px var(--color-accent-glow);
   }
   .dash .btn-primary:not(:disabled):active {
     transform: translateY(0) scale(0.97);
@@ -133,13 +185,13 @@ body {
 @keyframes click-tint {
   from {
     background-color: var(--color-accent-soft);
-    color: var(--color-accent);
-    border-color: rgb(200 16 46 / 0.45);
+    color: var(--color-accent-ink);
+    border-color: var(--color-accent-glow);
   }
 }
 @keyframes click-ring {
-  from { box-shadow: 0 0 0 0 rgb(200 16 46 / 0.5); }
-  to { box-shadow: 0 0 0 10px rgb(200 16 46 / 0); }
+  from { box-shadow: 0 0 0 0 var(--color-accent-glow); }
+  to { box-shadow: 0 0 0 10px transparent; }
 }
 /* Ripple from the exact point of the click. */
 .ripple {
@@ -153,7 +205,7 @@ body {
   animation: ripple 700ms var(--ease-out) forwards;
 }
 .btn-primary .ripple {
-  background: #fff;
+  background: var(--color-on-accent);
   opacity: 0.32;
 }
 @keyframes ripple {
@@ -177,7 +229,7 @@ body {
   to { stroke-dashoffset: 0; }
 }
 
-/* Table rows: a red edge slides in on hover, so the row feels ready to open. */
+/* Table rows: a lamp-coloured edge slides in on hover, so the row feels ready to open. */
 .dash tbody tr > td:first-child {
   background-image: linear-gradient(var(--color-accent), var(--color-accent));
   background-repeat: no-repeat;
@@ -252,13 +304,13 @@ body {
   }
   .dash select option:checked {
     background: var(--color-accent-soft);
-    color: var(--color-accent);
+    color: var(--color-accent-ink);
     font-weight: 500;
   }
   .dash select option::checkmark {
     order: 1;
     margin-left: auto;
-    color: var(--color-accent);
+    color: var(--color-accent-ink);
   }
 }
 
@@ -273,7 +325,7 @@ body {
   }
 }
 
-/* Lights out: a thin red sweep across the top on every page change. */
+/* Lights out: a thin lamp-coloured sweep across the top on every page change. */
 .route-sweep {
   position: fixed;
   inset: 0 0 auto 0;
@@ -495,4 +547,137 @@ html[data-dir="back"] {
 .rows-enter > li {
   animation: row-in 300ms var(--ease-out) both;
   animation-delay: calc(var(--r, 0) * 40ms + 200ms);
+}
+
+/* ---------- dashboard: spotlight, sparklines, ticker ---------- */
+/* Cards catch a soft warm light where the pointer is, and their edge lights up near it: the Analytics
+   spotlight in miniature. The glow sits under the card's content (isolation + z-index -1). */
+.dash .spot {
+  position: relative;
+  isolation: isolate;
+}
+.dash .spot::before,
+.dash .spot::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 400ms var(--ease-out);
+}
+.dash .spot::before {
+  background: radial-gradient(480px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--color-accent) 7%, transparent), transparent 65%);
+}
+.dash .spot::after {
+  inset: -1px;
+  z-index: 1;
+  padding: 1px;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), var(--color-accent-glow), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+@media (hover: hover) {
+  .dash .spot:hover::before,
+  .dash .spot:hover::after {
+    opacity: 1;
+  }
+}
+
+/* Sparklines draw themselves after the figure has counted up. */
+.spark-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: spark-draw 1200ms var(--ease-in-out) 500ms forwards;
+}
+.spark-fill {
+  opacity: 0;
+  animation: fade-up 700ms var(--ease-out) 1300ms forwards;
+}
+.spark-dot {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dot-pop 500ms var(--ease-out) 1600ms forwards;
+}
+@keyframes spark-draw { to { stroke-dashoffset: 0; } }
+@keyframes fade-up { to { opacity: 1; } }
+@keyframes dot-pop {
+  from { opacity: 0; transform: scale(0); }
+  60% { opacity: 1; transform: scale(1.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* Latest claims: each new one rises into place; a slow pulse says the feed is running. */
+.ticker-in {
+  animation: ticker-in 520ms var(--ease-out);
+}
+@keyframes ticker-in {
+  from { opacity: 0; transform: translateY(70%); filter: blur(3px); }
+}
+.live-dot {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+  animation: live-pulse 2.2s var(--ease-out) infinite;
+}
+@keyframes live-pulse {
+  from { transform: scale(1); opacity: 0.7; }
+  to { transform: scale(3.2); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spark-line { animation: none; stroke-dashoffset: 0; }
+  .spark-fill, .spark-dot { animation: none; opacity: 1; }
+  .ticker-in, .live-dot::after { animation: none; }
+}
+
+/* ---------- type: one scale for the whole site ----------
+   Hierarchy comes from size and weight in two faces, never from more faces or more colours.
+   Wordmark > display > heading > lead > text > label. */
+.wordmark {
+  font-family: var(--font-display);
+  font-style: italic;
+  font-weight: 850;
+  font-stretch: 112%;
+  letter-spacing: -0.045em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+.t-display {
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-stretch: 112%;
+  letter-spacing: -0.045em;
+  line-height: 0.94;
+  text-wrap: balance;
+}
+.t-heading {
+  font-family: var(--font-display);
+  font-weight: 620;
+  font-stretch: 112%;
+  letter-spacing: -0.035em;
+  line-height: 1;
+  text-wrap: balance;
+}
+.t-lead {
+  font-size: clamp(1.0625rem, 1.3vw, 1.25rem);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.t-label {
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.3;
 }

@@ -32,7 +32,7 @@ export default function Vehicles() {
   const current = open ? policies.find((p) => p.id === open) : undefined
 
   return (
-    <div className="cascade space-y-6">
+    <div className="cascade space-y-8">
       <div style={at(0)}>
         <StatStrip>
           <Stat label="Vehicles on cover" value={s.onCover} format={(n) => fmtNum(Math.round(n))} change="Active and expiring soon" />

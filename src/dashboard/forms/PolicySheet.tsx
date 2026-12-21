@@ -123,7 +123,7 @@ export function PolicySheet({ policy, onClose }: { policy?: Policy; onClose: () 
       meta={
         policy ? (
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{policy.id}</span>
+            <span className="tabular-nums">{policy.id}</span>
             <StatusTag status={policy.status} />
           </span>
         ) : (

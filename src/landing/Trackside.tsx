@@ -6,12 +6,12 @@ import { LANDING, natural, useSurface } from './surfaces'
 import { boardTexture, fenceAlpha } from './textures'
 import { D_STOP, ROAD_HALF_WIDTH as W, ribbonGeometry, trackside, wallGeometry } from './track'
 
-/** Evening haze: matches the photographed horizon, so the ground melts into it. */
-export const HAZE = '#8f7a66'
+/** Night haze: the stage black of Analytics, so the ground melts into the dark like the theatre floor. */
+export const HAZE = '#0a1416'
 /** How far the photographed circuit is turned about Y, to put its sun behind the far corner. */
 export const SKY_TURN = 1.159
-/** Exposure of the photographed sky behind the scene. */
-export const SKY_LEVEL = 0.5
+/** Exposure of the photographed sky behind the scene: night, so barely there (only the treeline and masts read). */
+export const SKY_LEVEL = 0.03
 
 // Inside of the corner (negative offsets): concrete wall with boards, catch fence.
 const IN_BARRIER = -(W + 6)
@@ -32,7 +32,7 @@ function Sky() {
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
-      uniforms: { map: { value: t }, turn: { value: SKY_TURN }, level: { value: SKY_LEVEL } },
+      uniforms: { map: { value: t }, turn: { value: SKY_TURN }, level: { value: SKY_LEVEL }, tint: { value: new THREE.Color('#5f8c99') } },
       vertexShader: /* glsl */ `
         varying vec3 vDir;
         void main() {
@@ -40,7 +40,7 @@ function Sky() {
           gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D map; uniform float turn; uniform float level;
+        uniform sampler2D map; uniform float turn; uniform float level; uniform vec3 tint;
         varying vec3 vDir;
         void main() {
           vec3 d = normalize(vDir);
@@ -48,7 +48,9 @@ function Sky() {
           vec2 uv = vec2((atan(d.z, d.x) + turn) / 6.2831853 + 0.5, 1.0 - min(v / 0.56, 0.999));
           // Undo the encoding in scripts/prepare-landing-assets.mjs.
           vec3 c = pow(texture2D(map, uv).rgb, vec3(2.2));
-          gl_FragColor = vec4(min(c / max(1.0 - c, 0.02), 24.0) * level, 1.0);
+          // Night: the sunset photo, darkened and cooled to moonlight, lightest at the horizon.
+          float lum = dot(min(c / max(1.0 - c, 0.02), 24.0), vec3(0.3, 0.55, 0.15));
+          gl_FragColor = vec4(tint * lum * level * (0.35 + 0.65 * smoothstep(0.5, 0.0, d.y)), 1.0);
         }`,
     })
   }, [map])
@@ -195,7 +197,8 @@ function Mast({ d, offset }: { d: number; offset: number }) {
       {[-1.2, -0.4, 0.4, 1.2].map((x) => (
         <mesh key={x} position={[x, 18, 0.2]} rotation-x={0.6}>
           <boxGeometry args={[0.6, 0.45, 0.25]} />
-          <meshStandardMaterial color="#3a3c3e" metalness={0.6} roughness={0.5} />
+          {/* Floodlights left on low in the distance: small warm glows, nothing lit by them. */}
+          <meshStandardMaterial color="#3a3c3e" emissive="#ffd29a" emissiveIntensity={2.4} metalness={0.6} roughness={0.5} />
         </mesh>
       ))}
       <mesh position={[0, 17.8, 0]}>

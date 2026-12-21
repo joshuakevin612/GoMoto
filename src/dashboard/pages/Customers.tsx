@@ -42,7 +42,7 @@ export default function Customers() {
   }
 
   return (
-    <div className="cascade space-y-6">
+    <div className="cascade space-y-8">
       <div style={at(0)}>
         <StatStrip>
           <Stat label="Customers on cover" value={s.customers} format={(n) => fmtNum(Math.round(n))} change={`${fmtNum(s.lapsed)} more with lapsed cover only`} />

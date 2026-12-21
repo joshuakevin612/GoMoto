@@ -12,7 +12,7 @@ const p = new THREE.Vector3()
 /** Where the car is on the track right now; the sun's shadow map follows it. */
 export const carPosition = new THREE.Vector3()
 
-/** Moves the car along the track, spins it, lifts it for the explode; picks which model to show. */
+/** Drives the car down the track into the light, lifts it for the explode; picks which model to show. */
 export default function Car() {
   const scroll = useScroll()
   const root = useRef<THREE.Group>(null)
@@ -30,11 +30,12 @@ export default function Car() {
     const g = root.current
     if (!g) return
     const t = scroll.offset
-    const { drive, spin, explode } = phasesAt(t)
+    const { drive, explode } = phasesAt(t)
     const u = THREE.MathUtils.lerp(U_START, U_STOP, drive)
     TRACK.getPointAt(u, p)
     g.position.set(p.x, explode * 1.0, p.z)
-    g.rotation.y = headingAt(u) + spin * Math.PI * 2 + explode * 0.5
+    // The car never spins: it holds its line and the camera moves round it.
+    g.rotation.y = headingAt(u)
     // Draw the car for a few frames as soon as it loads (far up the track, behind the
     // loader). Otherwise its GPU upload lands on the frame it first appears, and the
     // scroll visibly freezes.

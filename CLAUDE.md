@@ -25,14 +25,16 @@ Single Vite + React 19 + TypeScript app with Tailwind v4 (`@tailwindcss/vite`, d
 - Every animation is a **pure function of scroll offset** (`timeline.ts`: `PHASES`, `phasesAt(t)`), so scrolling up plays it in reverse. Add motion by extending `PHASES`, not with time-based animation.
 - Scroll feel lives at the top of `timeline.ts`: `PAGES` (length), `DAMPING` (glide), `MAX_SPEED` (cap on playback speed however hard the wheel is spun). Leave gaps between `PHASES` so each finished picture holds still.
 - Captions are pinned DOM (`Captions` in `LandingPage.tsx`), faded by `CaptionDriver` in `Scene.tsx` from `CAPTIONS`; they do not scroll past.
-- Realism comes from Poly Haven photo assets in `public/landing/` (backdrop `sky.webp`, lighting `light.hdr`, ground scans), built by `node scripts/prepare-landing-assets.mjs` from `model-src/polyhaven/`. `SKY_TURN` in `Trackside.tsx` and `SUN` in `Scene.tsx` must agree on the sun's direction. `surfaces.ts` `natural()` hides texture tiling.
+- **Night track**, lit like the Analytics stage: one warm `Spotlight` over the stop (beam drawn with the shared haze shader in `src/scene/shaft.ts`), a faint `Moon` rim, glowing mast heads, and the Poly Haven sunset photo (`sky.webp`, `light.hdr`, built by `node scripts/prepare-landing-assets.mjs`) darkened to moonlight (`SKY_LEVEL`, tint in `Trackside.tsx`; `HAZE` is the stage black). `surfaces.ts` `natural()` hides texture tiling.
+- **Camera, not car**: the car drives in and then never spins. `CameraRig` in `Scene.tsx` films it in the car's own frame at the stop (`HERO`, `ARRIVE`, `ORBIT`, `ABOVE`), and `SHIFT` is a lens shift (`setViewOffset`) that keeps the car clear of each caption.
 - The car is `public/models/rb22.glb` (CC-BY, Tyler_Dave), produced from `model-src/rb22.glb` by `scripts/prepare-model.mjs`, which re-frames it (nose +X, ground y=0), splits it into named part nodes and compresses it. `car/parts.ts` defines each part's anchor, explode offset and label. `car/CarModel.tsx` assigns meshes to parts (by node name, `modelConfig.ts` overrides, else nearest anchor) and applies the explode. `F1Car.tsx` is the code-built fallback when the GLB is missing. Add `?parts` to the URL to colour the model by part when checking the split.
 
 ### Dashboard data flow
 - `data/mock.ts`: seeded generator (`mulberry32`) producing `SEED_POLICIES`/`SEED_CLAIMS`, plus reference lists and aggregates. Dates are relative to the real today (`TODAY`), so the data "moves" each day. Policy status is always derived from dates (`policyStatus`), never stored.
 - `data/store.tsx`: `DataProvider`/`useData()` holds the editable copy. Edits persist to `localStorage` under key `gomoto:data:v2` and are revived with Date parsing; there is no backend. Changing the data shape means bumping the key and updating `revive()`. Deletes go through `withUndo` (notice bar with undo).
 - `data/derive.ts`: pure views over `(policies, claims)` for Vehicles/Customers/Reports and the CSV exports. Pages call these inside `useMemo`.
-- Charts use Recharts (`charts.tsx`). Recharts needs literal colours, so `VIZ` in `ui.tsx` **mirrors the CSS tokens in `index.css` by hand**: change both together.
+- **Colour scheme ("night stage")**, shared by all three halves: stage black `#0A1416`, one interface accent **Lamp** `#F2C98A` (current page, primary button, focus, logo "GO"), and red/amber/green only for cost and risk. The Dashboard defaults to night; `theme.ts` holds the night/light toggle (localStorage `gomoto:theme`, `data-theme` on `.dash`). Light values are the `@theme` tokens in `index.css`; `.dash:not([data-theme="light"])` overrides them. Headings use `font-head` (Archivo, as in Analytics).
+- Charts use Recharts (`charts.tsx`). Recharts needs literal colours, so `useViz()` in `theme.ts` **mirrors the CSS tokens in `index.css` by hand**, one set per theme: change both together.
 - Transitions/ripples/sliding nav indicator live in `motion.ts` and the CSS; pages animate via a `--i`/`--r` CSS variable cascade.
 
 ### Analytics (`/analytics`, `src/analytics/`)
@@ -51,6 +53,9 @@ Three screens on one canvas, switched by the top menu (no scrolling between them
 
 - `scripts/generate-data.mjs` is standalone Node (no deps) that writes `data/people.csv`, `policies.csv`, `claims.csv`, `claim_parts.csv`, `meta.json`: 30k Indian people (about 1 in 8 with a second vehicle), ~34.5k policies and ~4.7k claims across all 34 states/UTs on the map, with real RTO plates, cities and Indian models, and planted patterns (age/gender U-shaped risk, monsoon and Chennai Oct-Dec floods, fog in the north, EV repair cost, night theft in Delhi NCR, hail on roofs). It uses a **fixed "today" (2026-12-15)** so output is deterministic, unlike `mock.ts`. `data/` is git-ignored; regenerate it.
 - A Unity 6 (HDRP) prototype of the same three pieces lives in the sibling folder `../GoMotoApp` (separate project, **not in this repo**); the web Analytics section above is the version being carried forward. The Dashboard pages do not use this dataset; Analytics does (via `risk.json`).
+
+## Type
+Two typefaces site-wide: **Archivo** (headings, big figures, the `wordmark`) and **Geist** (everything else); no monospace. The scale is the `.wordmark`, `.t-display`, `.t-heading`, `.t-lead`, `.t-label` classes at the end of `index.css`.
 
 ## Gotchas
 - `dist/`, `model-src/`, `data/`, `*.tsbuildinfo` and `.env*` are git-ignored.

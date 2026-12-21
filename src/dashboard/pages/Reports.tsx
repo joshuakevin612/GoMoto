@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties } from 'react'
+import { danger, rateDanger } from '../../analytics/risk'
 import { CountBars } from '../charts'
 import { claimsCsv, downloadCsv, handlerRows, incidentRows, lossRatioByCover, lossRatioByVehicle, policiesCsv } from '../data/derive'
 import { TODAY } from '../data/mock'
@@ -30,6 +31,9 @@ function Table({ head, children }: { head: { label: string; numeric?: boolean }[
   )
 }
 
+/** The Analytics scale: a loss ratio of 93% is ₹93 paid per ₹100, so the same green to red applies. */
+const lossTone = (ratio: number) => danger(rateDanger(ratio * 100))
+
 export default function Reports() {
   const { policies, claims } = useData()
   const byCover = useMemo(() => lossRatioByCover(policies, claims), [policies, claims])
@@ -39,7 +43,7 @@ export default function Reports() {
   const pct = (n: number) => fmtPct(n, 0)
 
   return (
-    <div className="cascade space-y-6">
+    <div className="cascade space-y-8">
       <div style={at(0)}>
         <Panel
           flush
@@ -56,12 +60,12 @@ export default function Reports() {
         </Panel>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2" style={at(1)}>
+      <div className="grid gap-8 lg:grid-cols-2" style={at(1)}>
         <Panel title="Loss ratio by cover" subtitle="Claims paid over premium written, policies started in the last 12 months">
-          <CountBars data={byCover} unit="Loss ratio" format={pct} labelWidth={170} />
+          <CountBars data={byCover} unit="Loss ratio" format={pct} labelWidth={170} tone={lossTone} />
         </Panel>
         <Panel title="Loss ratio by vehicle type" subtitle="Claims paid over premium written, policies started in the last 12 months">
-          <CountBars data={byVehicle} unit="Loss ratio" format={pct} />
+          <CountBars data={byVehicle} unit="Loss ratio" format={pct} tone={lossTone} />
         </Panel>
       </div>
 
@@ -88,7 +92,7 @@ export default function Reports() {
               <tr key={h.handler} style={{ '--r': i } as CSSProperties} className="border-b border-line last:border-b-0">
                 <td className="py-2.5 pl-6 font-medium">{h.handler}</td>
                 <td className="py-2.5 pl-4 text-right tabular-nums">{fmtNum(h.open)}</td>
-                <td className={`py-2.5 pl-4 text-right tabular-nums ${h.late ? 'font-medium text-accent' : 'text-fg-muted'}`}>{h.late ? fmtNum(h.late) : 'None'}</td>
+                <td className={`py-2.5 pl-4 text-right tabular-nums ${h.late ? 'font-medium text-risk-ink' : 'text-fg-muted'}`}>{h.late ? fmtNum(h.late) : 'None'}</td>
                 <td className="py-2.5 pl-4 text-right tabular-nums">{fmtNum(h.paid12)}</td>
                 <td className="py-2.5 pl-4 pr-6 text-right tabular-nums">{h.paid12 ? `${h.avgDaysToPay.toFixed(1)} days` : 'None'}</td>
               </tr>

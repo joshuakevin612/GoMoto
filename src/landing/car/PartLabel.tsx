@@ -24,7 +24,7 @@ export default function PartLabel({ title, detail, offset = [0, 0.3, 0], ref }: 
         style={{ opacity: 0 }}
       >
         <span className="h-px w-6 shrink-0 bg-white/70 md:w-10" />
-        <div className="border-l-2 border-race bg-black/70 px-1 py-0.5 md:px-2 md:py-1 backdrop-blur-sm">
+        <div className="border-l-2 border-lamp bg-ink/75 px-1 py-0.5 md:px-2 md:py-1 backdrop-blur-sm">
           <div className="text-[8px] font-bold md:text-xs uppercase tracking-wider text-white">
             {title}
           </div>

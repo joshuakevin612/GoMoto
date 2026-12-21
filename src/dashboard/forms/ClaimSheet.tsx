@@ -93,7 +93,7 @@ export function ClaimSheet({ claim, policyId, onClose }: { claim?: Claim; policy
       meta={
         claim ? (
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-mono">{claim.id}</span>
+            <span className="tabular-nums">{claim.id}</span>
             <StatusTag status={claim.status} />
             {claim.paidOn && <span>Paid {fmtDate(claim.paidOn)}</span>}
           </span>
@@ -140,7 +140,7 @@ export function ClaimSheet({ claim, policyId, onClose }: { claim?: Claim; policy
             )
           }
         >
-          <input {...f.bind('policyId')} list="claim-policies" autoComplete="off" aria-required className={`${INPUT} font-mono`} />
+          <input {...f.bind('policyId')} list="claim-policies" autoComplete="off" aria-required className={`${INPUT}`} />
           <datalist id="claim-policies">
             {policies
               .filter((p) => p.status !== 'Upcoming')

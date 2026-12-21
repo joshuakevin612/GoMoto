@@ -1,7 +1,10 @@
 /* Analytics. Three screens on one dark stage: people and vehicles under a spotlight, the map at night.
-   Colour is only ever danger, green (cheap to cover) through amber to red (a liability). */
+   Colour in the data is only ever danger, green (cheap to cover) through amber to red (a liability).
+   The interface has one accent, --lamp (the spotlight before liability tints it), shared with the
+   landing page and the dashboard: the current screen, focus and the scroll cue. */
 .an {
-  --night: #0a1619;
+  --night: #0a1416;
+  --lamp: #f2c98a;
   --light: #dde1dc;
   --paper: #eef1ec;
   --ink: #13211f;
@@ -12,7 +15,7 @@
   overflow-y: scroll;
   overflow-x: hidden;
   background: var(--night);
-  font-family: 'Archivo', system-ui, sans-serif;
+  font-family: var(--font-ui);
   font-size: 1rem;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
@@ -36,38 +39,38 @@
 .an-page canvas { touch-action: pan-y; }
 .an-page > div:has(> div > canvas) { position: absolute !important; inset: 0; }
 .an button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
-.an :focus-visible { outline: 2px solid var(--fg); outline-offset: 5px; border-radius: 2px; }
+.an :focus-visible { outline: 2px solid var(--lamp); outline-offset: 5px; border-radius: 2px; }
 .an h1, .an h2, .an h3, .an p, .an ol { margin: 0; padding: 0; }
 .an ol { list-style: none; }
 
 [data-words] { opacity: 0; visibility: hidden; }
 
 /* Type: one family. Wide for names and figures, normal for reading. */
-.an h1, .an h2, .an-figure strong, .an-logo { font-stretch: 116%; letter-spacing: -0.032em; text-wrap: balance; }
+.an h1, .an h2, .an-figure strong { font-family: var(--font-display); font-stretch: 116%; letter-spacing: -0.032em; text-wrap: balance; }
 .an h1 { font-size: clamp(2.5rem, 5.1vw, 5.25rem); line-height: 1; font-weight: 560; }
 .an h2 { font-size: clamp(1.75rem, 2.7vw, 2.75rem); line-height: 1.06; font-weight: 560; }
 .an h3 { font-size: 1rem; line-height: 1.4; font-weight: 600; }
 
 /* ---------- top ---------- */
 .an-top { position: absolute; inset: 0 0 auto; z-index: 5; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 28px var(--edge); }
-.an-logo { font-size: 1.25rem; font-weight: 700; justify-self: start; }
+.an-logo { font-size: 1.25rem; justify-self: start; }
 .an-top nav { display: flex; gap: 32px; }
 .an-top nav button, .an-tools a { padding: 6px 0; color: var(--soft); transition: color 0.2s; }
 .an-top nav button:hover, .an-top nav [aria-current], .an-tools a:hover { color: var(--fg); }
 .an-top nav button { position: relative; }
 .an-top nav button::after { content: ''; position: absolute; inset: auto 0 0; height: 1.5px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.1, 1); }
-.an-top nav [aria-current]::after { transform: none; }
+.an-top nav [aria-current]::after { transform: none; background: var(--lamp); }
 .an-tools { display: flex; align-items: center; gap: 32px; justify-self: end; }
 .an-find { position: relative; }
 .an-find input { width: 15.5rem; padding: 6px 0; font: inherit; color: var(--fg); background: none; border: 0; border-bottom: 1px solid var(--line); outline: none; transition: border-color 0.2s; }
 .an-find input::placeholder { color: var(--soft); opacity: 1; }
-.an-find input:focus { border-color: var(--fg); }
+.an-find input:focus { border-color: var(--lamp); }
 .an-find p { position: absolute; top: calc(100% + 10px); left: 0; width: 17rem; font-size: 0.875rem; color: var(--fg); }
 
 /* ---------- words ---------- */
 .an .an-ask { position: absolute; left: var(--edge); top: clamp(92px, 13vh, 132px); z-index: 2; max-width: 11.5em; font-size: clamp(2rem, 3.5vw, 3.5rem); line-height: 1.02; }
 .an-cue { position: absolute; left: 50%; bottom: clamp(28px, 6vh, 64px); z-index: 2; display: grid; justify-items: center; gap: 14px; font-size: 1rem; transform: translateX(-50%); white-space: nowrap; }
-.an-cue::after { content: ''; width: 1px; height: 44px; background: linear-gradient(var(--fg), transparent); animation: an-drip 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite; transform-origin: top; }
+.an-cue::after { content: ''; width: 1px; height: 44px; background: linear-gradient(var(--lamp), transparent); animation: an-drip 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite; transform-origin: top; }
 @keyframes an-drip { 0% { transform: scaleY(0); } 45% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
 .an-shown { margin-top: 10px !important; font-size: 0.9375rem; color: var(--soft); }
 
@@ -136,7 +139,7 @@
 .an-right-full { top: 100px; bottom: clamp(28px, 5vh, 52px); width: min(21rem, calc(100% - 2 * var(--edge))); display: flex; flex-direction: column; }
 .an-states { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .an-states .an-verdict { margin-top: 12px !important; color: var(--soft); font-size: 1rem; }
-.an-legend { display: grid; grid-template-columns: 1fr 1fr; row-gap: 6px; margin-top: 20px; font-size: 0.8125rem; color: var(--soft); }
+.an-legend { display: grid; grid-template-columns: 1fr 1fr; row-gap: 8px; margin-top: 28px; margin-bottom: 8px; font-size: 0.8125rem; color: var(--soft); }
 .an-legend i { grid-column: 1 / -1; height: 6px; border-radius: 3px; }
 .an-legend span:last-child { justify-self: end; }
 /* All 34 states: the list scrolls inside the panel and fades at its edges. */
@@ -219,3 +222,5 @@
 @media (prefers-reduced-motion: reduce) {
   .an *, .an *::after { animation: none !important; transition-duration: 0.01ms !important; }
 }
+
+.an ::selection { background: rgb(242 201 138 / 0.3); }

@@ -20,13 +20,13 @@ export default function Loader() {
         done ? 'pointer-events-none opacity-0' : 'opacity-100'
       }`}
     >
-      <div className="text-5xl font-black italic tracking-tight md:text-7xl">
-        <span className="text-race">GO</span>MOTO
+      <div className="wordmark text-[clamp(3rem,8vw,4.5rem)]">
+        <span className="text-lamp">GO</span>MOTO
       </div>
       <div className="mt-8 h-0.5 w-56 overflow-hidden bg-white/10">
-        <div className="h-full bg-race transition-[width] duration-300" style={{ width: `${progress}%` }} />
+        <div className="h-full bg-lamp transition-[width] duration-300" style={{ width: `${progress}%` }} />
       </div>
-      <div className="mt-3 text-xs font-bold uppercase tracking-[0.3em] text-white/50">
+      <div className="t-label mt-4 text-white/60 tabular-nums">
         Warming up tyres · {Math.round(progress)}%
       </div>
     </div>
