@@ -1,8 +1,7 @@
 // One-off: turns the Poly Haven downloads in model-src/polyhaven/ (git-ignored) into the
 // small files the landing page loads. Run: node scripts/prepare-landing-assets.mjs
 //
-//   track.hdr (zwartkops_straight_sunset, 4k) -> public/landing/sky.webp   visible backdrop
-//                                             -> public/landing/light.hdr  1k, lighting only
+//   track.hdr (zwartkops_straight_sunset, 4k) -> public/landing/light.hdr  1k, reflections only
 //   <scan>_{Diffuse,nor_gl,arm}.jpg           -> public/landing/<name>_{diff,nor,arm}.webp
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import sharp from 'sharp'
@@ -29,19 +28,7 @@ const azimuth = ((at % W) / W - 0.5) * Math.PI * 2
 const elevation = (0.5 - Math.floor(at / W) / H) * Math.PI
 console.log('sun azimuth', azimuth.toFixed(4), 'elevation', elevation.toFixed(4), 'peak', best.toFixed(0))
 
-// Backdrop: the sky and horizon only (the ground is our own geometry). Encoded as
-// (x / (1 + x)) ^ (1 / 2.2) so highlights survive 8 bits; Trackside.tsx undoes it.
-const SKY_ROWS = Math.round(H * 0.56)
-const px = Buffer.alloc(W * SKY_ROWS * 3)
-for (let i = 0; i < W * SKY_ROWS; i++)
-  for (let c = 0; c < 3; c++) {
-    const x = Math.max(0, data[i * 4 + c])
-    px[i * 3 + c] = Math.round(255 * Math.pow(x / (1 + x), 1 / 2.2))
-  }
-await sharp(px, { raw: { width: W, height: SKY_ROWS, channels: 3 } }).webp({ quality: 90 }).toFile(`${OUT}/sky.webp`)
-
-// Lighting: 1k Radiance file, box-filtered. The sun disc is clamped because Scene.tsx adds it
-// back as a real (shadow-casting) light; left in, it would sparkle in every reflection.
+// Lighting: 1k Radiance file, box-filtered. The sun disc is clamped because, left in, it would sparkle in every reflection.
 const SUN_CLAMP = 30
 const F = W / 1024
 const w = W / F
@@ -81,7 +68,7 @@ async function level(path, size) {
   return sharp(p, raw)
 }
 
-const SCANS = { leafy_grass: ['grass', 1024], asphalt_track: ['asphalt', 2048], gravel: ['gravel', 1024], concrete_wall_008: ['concrete', 1024] }
+const SCANS = { leafy_grass: ['grass', 1024], asphalt_track: ['asphalt', 2048] }
 await Promise.all(
   Object.entries(SCANS).flatMap(([src, [name, size]]) =>
     [['Diffuse', 'diff', 82], ['nor_gl', 'nor', 86], ['arm', 'arm', 78]].map(async ([m, short, quality]) =>
@@ -89,4 +76,4 @@ await Promise.all(
     ),
   ),
 )
-console.log('sky', statSync(`${OUT}/sky.webp`).size, 'light', statSync(`${OUT}/light.hdr`).size)
+console.log('light', statSync(`${OUT}/light.hdr`).size)

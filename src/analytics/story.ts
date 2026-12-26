@@ -1,14 +1,14 @@
-// Three screens, switched from the menu. Within People and Vehicles the picture is a pure function of
+// Four screens, switched from the menu. Within People and Vehicles the picture is a pure function of
 // `story.t` (0..1, that screen's own scroll), so scrolling back plays it in reverse. Picking a new subject
 // winds the screen back to the start: the stage goes dark and the next scroll lights it again.
-// States does not scroll: its map sinks into place on its own when the screen opens.
+// States and the Matrix do not scroll: the map sinks into place, and the landscape rises from flat, when they open.
 import { clamp01, easeInOutSine, segment } from '../landing/timeline'
 
-export type Screen = 'people' | 'vehicles' | 'states'
-export const SCREENS: Screen[] = ['people', 'vehicles', 'states']
+export type Screen = 'people' | 'vehicles' | 'states' | 'matrix'
+export const SCREENS: Screen[] = ['people', 'vehicles', 'states', 'matrix']
 
 /** Each screen's length, in screen heights. */
-export const PAGES: Record<Screen, number> = { people: 2.2, vehicles: 4.2, states: 1 }
+export const PAGES: Record<Screen, number> = { people: 2.2, vehicles: 4.2, states: 1, matrix: 1 }
 /** How long the scene takes to catch up (s), and its top speed (screens per second). */
 const DAMPING = 0.32
 const MAX_SPEED = 1.8
@@ -34,6 +34,7 @@ export const WORDS = {
   compare: ['vehicles', 0.17, 0.26, 0.34, 0.42],
   parts: ['vehicles', 0.68, 0.78, 2, 2],
   states: ['states', -1, -0.5, 2, 2],
+  matrix: ['matrix', -1, -0.5, 2, 2],
 } as const
 export type Words = keyof typeof WORDS
 
@@ -43,7 +44,7 @@ export const reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(p
 export const story = { t: 0, target: 0, screen: 'people' as Screen, fast: false }
 
 /**
- * Opening warm-up. Once all three screens have something to show, every one of them is drawn for a few
+ * Opening warm-up. Once every screen have something to show, they are all drawn for a few
  * frames behind the cover, so no shader or texture is prepared later on.
  * For the same reason lights and fog are never added or removed, only dimmed: three.js rebuilds every
  * material when their number changes.

@@ -46,7 +46,7 @@ export default function Callouts({ targets, reveal, bounds }: Props) {
     const narrow = W < 640
     const gap = narrow ? 10 : 28 // car edge to the column
     const rowGap = narrow ? 30 : 46 // minimum space between names
-    const textW = narrow ? 92 : 170
+    const textW = narrow ? 122 : 170
 
     // Where each part sits on screen right now.
     const pts = targets.map((t) => {
@@ -149,8 +149,8 @@ export default function Callouts({ targets, reveal, bounds }: Props) {
           className="absolute left-0 top-0 whitespace-nowrap will-change-transform [text-shadow:0_1px_8px_rgb(0_0_0/0.9)]"
           style={{ opacity: 0 }}
         >
-          <div className="text-[11px] font-semibold leading-tight text-white md:text-[15px]">{t.title}</div>
-          <div className="hidden text-xs leading-tight text-white/80 md:block">{t.detail}</div>
+          <div className="text-[11px] font-medium leading-tight text-white md:text-[15px]">{t.title} <span className="text-[13px] font-medium tabular-nums text-lamp md:text-[1.25rem]">{t.detail}</span></div>
+          
         </div>
       ))}
     </Html>

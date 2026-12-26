@@ -1,12 +1,13 @@
 // One-off: CC-BY vehicles from Sketchfab, unpacked into model-src/analytics/sf/<id>/ -> public/analytics/vehicles/<id>.glb
 // Every vehicle comes out nose +Z, left side +X, wheels on y = 0, in metres, cut into the
 // parts named in data/claim_parts.csv (one node per part). Run: node scripts/prepare-vehicles.mjs [ids...]
+// The id "landing" writes the landing page's finer SUV to public/models/scorpio-n.glb.
 import { mkdirSync, statSync } from 'node:fs'
 import { Document, NodeIO } from '@gltf-transform/core'
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { dedup, meshopt, prune, simplifyPrimitive, transformPrimitive, weldPrimitive } from '@gltf-transform/functions'
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'
-import { VEHICLES, classify, engineBlock, measure, planes, scooterExtras } from './vehicle-parts.mjs'
+import { VEHICLES, classify, engineBlock, measure, planes } from './vehicle-parts.mjs'
 
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready])
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder })
@@ -17,7 +18,7 @@ const WHOLE = process.env.WHOLE // write uncut models, for measuring
 
 async function load(id) {
   const spec = VEHICLES[id]
-  const src = await io.read(`model-src/analytics/sf/${id}/scene.gltf`)
+  const src = await io.read(`model-src/analytics/sf/${spec.from ?? id}/scene.gltf`)
   const scene = src.getRoot().listScenes()[0]
   const parentOf = new Map()
   for (const n of src.getRoot().listNodes()) for (const c of n.listChildren()) parentOf.set(c, n)
@@ -85,7 +86,7 @@ async function load(id) {
   return { src, tris, size, total }
 }
 
-/** Geometry built here (engines and the scooter's missing pieces) as triangles. */
+/** Geometry built here (the engines) as triangles. */
 function built(list, [ox, oy, oz] = [0, 0, 0], k = 1) {
   return list.flatMap(([m, g]) => {
     const n = g.index ? g.index.count : g.attributes.position.count, P = g.attributes.position, N = g.attributes.normal, out = []
@@ -110,18 +111,9 @@ for (const id of process.argv.slice(2).length ? process.argv.slice(2) : Object.k
   const m = measure(tris, size)
   const cut = { ...spec, planes: spec.planes ?? planes(m), part: (t) => spec.part(t, m) }
   const parts = WHOLE ? new Map([['whole', tris]]) : classify(cut, tris, size)
-  // Models that came without colour get painted, part by part.
-  if (spec.paint) {
-    const made = new Map()
-    for (const [part, list] of parts) for (const t of list) {
-      const p = spec.paint(t, part)
-      if (p) t.mat = made.get(JSON.stringify(p)) ?? made.set(JSON.stringify(p), p).get(JSON.stringify(p))
-    }
-  }
   let borrowed
   if (!WHOLE) {
     if (spec.engine) parts.set('engine', built(engineBlock(), [0, spec.engine[1] * size[1], (spec.engine[0] - 0.5) * size[2]], spec.engine[2]))
-    if (spec.extras) for (const [k, g] of Object.entries(scooterExtras())) parts.set(k, [...(parts.get(k) ?? []), ...built(g)])
     if (spec.cabin) {
       borrowed = await cabin()
       const [z1, z0, y0, y1, w] = spec.cabin, lo = [9, 9, 9], hi = [-9, -9, -9]
@@ -175,11 +167,10 @@ for (const id of process.argv.slice(2).length ? process.argv.slice(2) : Object.k
     }
     out.addChild(doc.createNode(part).setMesh(mesh))
   }
-  if (spec.double) for (const mm of doc.getRoot().listMaterials()) mm.setDoubleSided(true)
   const { textureCompress } = await import('@gltf-transform/functions')
   const sharp = (await import('sharp')).default
-  await doc.transform(dedup(), prune({ keepLeaves: true }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: spec.tex ?? [1024, 1024], quality: 82 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }))
-  const file = WHOLE ? `${WHOLE}/${id}.glb` : `${OUT}/${id}.glb`
+  await doc.transform(dedup(), prune({ keepLeaves: true }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: spec.tex ?? [1024, 1024], quality: 82 }), meshopt({ encoder: MeshoptEncoder, level: 'medium', ...(spec.smooth && { quantizeNormal: 14 }) }))
+  const file = WHOLE ? `${WHOLE}/${id}.glb` : spec.out ?? `${OUT}/${id}.glb`
   await io.write(file, doc)
   console.log(id, JSON.stringify(Object.fromEntries(Object.entries(m).map(([a, b]) => [a, +b.toFixed(2)]))), total, '->', tris.length, 'tris', size.map((v) => v.toFixed(2)).join(' x '), (statSync(file).size / 1024).toFixed(0) + ' KB', WHOLE ? '' : [...parts].map(([a, b]) => `${a} ${b.length}`).join(', '))
 }

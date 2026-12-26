@@ -1,15 +1,13 @@
-import { BANDS, type Risk } from './risk'
+import { BANDS, type Compare, type Risk } from './risk'
 
 // "Find": turns a few words into one of the things the page can show. Gemini helps with loose
 // wording when a key is set; only the list of names is ever sent, and only a listed name is accepted.
-export type Target = { person: string } | { vehicle: string } | { state: string }
+export type Target = { person: string } | { vehicle: string } | { state: string } | { matrix: Compare; place: string }
 
 const KEY = (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) || ''
 const VEHICLE_WORDS: [RegExp, string][] = [
-  [/auto(rick|s\b|\b)|rickshaw|tuk|three.?wheel/, 'auto'], [/scooter|scooty|activa|jupiter|moped|ola/, 'scooter'],
-  [/enfield|bullet|cruiser|classic 350/, 'cruiser'], [/motor ?cycle|bike|pulsar|splendor|apache/, 'motorcycle'],
-  [/alto|entry|kwid|small car|budget car/, 'entry'], [/hatch|wagon ?r|swift|tiago|i10|i20/, 'hatchback'], [/sedan|saloon|dzire|amaze|city\b/, 'sedan'],
-  [/compact suv|brezza|nexon|venue|sonet|punch/, 'compact'], [/suv|scorpio|xuv|creta|thar|fortuner/, 'suv'], [/mpv|ertiga|innova|van|people carrier|family car/, 'mpv'],
+  [/alto|s-?presso|celerio|entry|small car|budget car/, 'entry'], [/hatch|wagon ?r|swift|baleno|tiago|altroz/, 'hatchback'], [/sedan|saloon|dzire|ciaz|tigor/, 'sedan'],
+  [/compact suv|brezza|nexon|fronx|punch|3xo/, 'compact'], [/suv|scorpio|xuv|thar|bolero|vitara|harrier|safari/, 'suv'], [/mpv|ertiga|xl6|eeco|van|family car/, 'mpv'],
 ]
 const CITY: [RegExp, string][] = [
   [/mumbai|pune|nagpur/, 'Maharashtra'], [/chennai|coimbatore|madurai/, 'Tamil Nadu'], [/kolkata/, 'West Bengal'], [/bengaluru|bangalore|mysuru/, 'Karnataka'],
@@ -20,6 +18,10 @@ const CITY: [RegExp, string][] = [
 export function findLocal(q: string, risk: Risk): Target | null {
   const t = q.toLowerCase()
   const state = risk.states.find((s) => t.includes(s.id.toLowerCase()))?.id ?? CITY.find(([re]) => re.test(t))?.[1]
+  if (/matrix|heat ?map|compare|versus|\bvs\b|\bby\b/.test(t)) {
+    const gender = /gender|men|women|sex/.test(t), car = /car|vehicle|type/.test(t), age = /\bages?\b/.test(t)
+    return { matrix: gender && !car ? 'ageGender' : gender && !age ? 'genderCar' : 'ageCar', place: state ?? 'India' }
+  }
   if (state) return { state }
   const vehicle = VEHICLE_WORDS.find(([re]) => re.test(t))?.[1]
   if (vehicle) return { vehicle }

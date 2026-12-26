@@ -5,29 +5,26 @@ Everything is generated in code unless listed here.
 | Asset | Where | Source | Licence |
 |---|---|---|---|
 | India state outlines (districts dissolved to states, simplified) | `public/analytics/india.json` | `udit-001/india-maps-data` on GitHub (`geojson/india.geojson`), derived from public district boundaries | Check the upstream repository's licence before redistributing outside this demo |
-| Landing backdrop and lighting (`zwartkops_straight_sunset`) | `public/landing/sky.webp`, `light.hdr` | Poly Haven | CC0 |
-| Landing surface scans (`leafy_grass`, `asphalt_track`, `gravel`, `concrete_wall_008`) | `public/landing/*.webp` | Poly Haven | CC0 |
-| Demo dataset (30k people, 34.5k policies, 4.7k claims across all 34 states and UTs on the map; Indian names, RTO plates, cities, models) | `data/` (git-ignored), aggregates in `public/analytics/risk.json` | `scripts/generate-data.mjs`, synthetic | Own work |
+| Landing reflections (`zwartkops_straight_sunset`) | `public/landing/light.hdr` | Poly Haven | CC0 |
+| Landing surface scans (`leafy_grass`, `asphalt_track`) | `public/landing/*.webp` | Poly Haven | CC0 |
+| Demo dataset (48,000 people with made-up Aadhaar numbers, 63,558 policies, 13,586 claims across all 34 states and UTs on the map; cars from Indian makers only) | `data/` (git-ignored), aggregates in `public/analytics/risk.json` | `scripts/generate-data.mjs`, synthetic | Own work |
 | Analytics people (16, table below) | `public/analytics/people/` | Sketchfab, posed with arms down, idle motion added to the rigged ones, hair greyed on the oldest, recoloured clothes on M5 and M6 | CC-BY 4.0 |
-| Analytics vehicles (10, table below) | `public/analytics/vehicles/` | Sketchfab, simplified and cut into claim parts | CC-BY 4.0 |
-| Engines; paint on the Royal Enfield and scooter | inside the vehicle files | `scripts/vehicle-parts.mjs`, `scripts/prepare-vehicles.mjs` | Own work |
+| Analytics cars (6, table below) | `public/analytics/vehicles/` | Sketchfab, simplified and cut into claim parts | CC-BY 4.0 |
+| Engines | inside the vehicle files | `scripts/vehicle-parts.mjs`, `scripts/prepare-vehicles.mjs` | Own work |
 | Map pits and grains | `src/analytics/scene/land.ts` | Generated in the browser from the state outlines | Own work |
-| F1 car used on the landing page | `public/models/rb22.glb` | Tyler_Dave | CC-BY |
+| Landing car: the same 2022 Mahindra Scorpio-N, cut finer and repainted white | `public/models/scorpio-n.glb` (`node scripts/prepare-vehicles.mjs landing`) | BHP3D on Sketchfab | CC-BY 4.0 |
+| Landing road, lamps, trees, signs, rain, sky | `src/landing/Highway.tsx` | Drawn in the browser | Own work |
 
-## Vehicle models (CC-BY 4.0, credited on the page under States, Credits)
+## Car models (CC-BY 4.0, credited on the page under States, Credits)
 
 | File | Model | Author |
 |---|---|---|
-| scooter | OLA Electric Activa | nijjar creative (nijjarcreative) |
-| motorcycle | Pulsar 135 Ls 2 | e-restrepo1114 (EmanuelRestrepoVelez) |
-| cruiser | royal enfield | rohitart3d |
 | entry | 2024 Maruti Suzuki Alto K10 VXI | BHP3D |
 | hatchback | 2013 Suzuki WagonR | BHP3D |
 | sedan | 2022 Maruti Suzuki Swift Dzire | BHP3D |
 | compact | 2022 Maruti Suzuki Vitara Brezza | BHP3D |
 | suv | 2022 Mahindra Scorpio-N | BHP3D |
 | mpv | 2022 Suzuki Ertiga | BHP3D |
-| auto | Autorikshaw - Indian Tuk Tuk | bhagathartworks |
 
 ## People models (CC-BY 4.0, credited on the page)
 

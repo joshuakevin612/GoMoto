@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CLAIM_STATUSES, HANDLERS, INCIDENT_TYPES, TODAY, type Claim, type ClaimStatus, type IncidentType, type Policy } from '../data/mock'
+import { carName, CLAIM_STATUSES, HANDLERS, INCIDENT_TYPES, TODAY, type Claim, type ClaimStatus, type IncidentType, type Policy } from '../data/mock'
 import { useData } from '../data/store'
+import { customerPath, policyPath, Trail } from '../links'
 import { CURRENCY_SYMBOL, fmtDate, fmtMoney } from '../format'
 import { Button, Field, SavedLabel, fromInputDate, INPUT, Sheet, StatusTag, toInputDate } from '../ui'
 import { reducedMotion, useAnimatedClose } from '../motion'
@@ -92,13 +93,19 @@ export function ClaimSheet({ claim, policyId, onClose }: { claim?: Claim; policy
       title={claim ? `${claim.incident}, ${claim.holder}` : 'New claim'}
       meta={
         claim ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="tabular-nums">{claim.id}</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Trail
+              items={[
+                { label: claim.holder, to: customerPath(claim.aadhaar) },
+                { label: claim.policyId, to: policyPath(claim.policyId) },
+                { label: claim.id },
+              ]}
+            />
             <StatusTag status={claim.status} />
             {claim.paidOn && <span>Paid {fmtDate(claim.paidOn)}</span>}
           </span>
         ) : (
-          'Log a claim against an existing policy.'
+          undefined
         )
       }
       footer={
@@ -130,13 +137,13 @@ export function ClaimSheet({ claim, policyId, onClose }: { claim?: Claim; policy
           hint={
             policy ? (
               <>
-                {policy.holder}, {policy.vehicle.make} {policy.vehicle.model} ({policy.vehicle.plate}). {policy.cover}.{' '}
+                {policy.holder}, {carName(policy.car)} ({policy.car.plate}). {policy.cover}.{' '}
                 <Link to={`/dashboard/policies?open=${policy.id}`} className="font-medium text-fg underline underline-offset-2">
                   Open policy
                 </Link>
               </>
             ) : (
-              'Type a number or a policyholder’s name to pick from the list.'
+              'Type a number or a customer’s name to pick from the list.'
             )
           }
         >
@@ -146,7 +153,7 @@ export function ClaimSheet({ claim, policyId, onClose }: { claim?: Claim; policy
               .filter((p) => p.status !== 'Upcoming')
               .map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.holder}, {p.vehicle.make} {p.vehicle.model}
+                  {p.holder}, {carName(p.car)}, {p.car.plate}
                 </option>
               ))}
           </datalist>
@@ -178,8 +185,8 @@ export function ClaimSheet({ claim, policyId, onClose }: { claim?: Claim; policy
           </Field>
         </div>
 
-        <fieldset className="pt-2">
-          <legend className="mb-3 text-[15px] font-semibold">Decision</legend>
+        <fieldset>
+          <legend className="t-heading mb-4 pt-8 text-[1.25rem]">Decision</legend>
           <div className="grid grid-cols-2 gap-x-4">
             <Field
               label="Status"

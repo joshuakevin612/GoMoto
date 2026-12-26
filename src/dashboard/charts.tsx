@@ -1,157 +1,95 @@
-import { useId } from 'react'
-import { Area, Bar, BarChart, CartesianGrid, Cell, ComposedChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { TooltipContentProps } from 'recharts'
-import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent'
-import { fmtMoney, fmtMoneyShort, fmtMonth, fmtNum, LOCALE } from './format'
-import { reducedMotion, useSeen } from './motion'
-import { useViz } from './theme'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { fmtMoneyShort, fmtMonth, LOCALE } from './format'
+import { useSeen } from './motion'
 
+export interface MonthPoint { date: Date; premium: number; claimsPaid: number }
 
-function TooltipBox({ title, rows }: { title: string; rows: { color?: string; label: string; value: string }[] }) {
+const THREADS = 16
+/** A smooth path through the points that never overshoots them. */
+function smooth(pts: [number, number][]) {
+  const n = pts.length, d = pts.slice(1).map((p, i) => (p[1] - pts[i][1]) / (p[0] - pts[i][0]))
+  const m = pts.map((_, i) => (i === 0 ? d[0] : i === n - 1 ? d[n - 2] : d[i - 1] * d[i] <= 0 ? 0 : (2 * d[i - 1] * d[i]) / (d[i - 1] + d[i])))
+  return pts.map(([x, y], i) => {
+    if (!i) return `M${x.toFixed(1)},${y.toFixed(1)}`
+    const [a, b] = pts[i - 1], h = (x - a) / 3
+    return `C${(a + h).toFixed(1)},${(b + m[i - 1] * h).toFixed(1)} ${(x - h).toFixed(1)},${(y - m[i] * h).toFixed(1)} ${x.toFixed(1)},${y.toFixed(1)}`
+  }).join('')
+}
+
+/**
+ * The year from edge to edge: premium and claims as two lines, with threads of light strung between them, so the
+ * eye reads the gap (what is left) before either line. Moving along it picks a month, which the page's big figure follows.
+ */
+export function Year({ data, month, onMonth }: { data: MonthPoint[]; month: number | null; onMonth: (i: number | null) => void }) {
+  const box = useRef<HTMLDivElement>(null), [seenRef, seen] = useSeen<HTMLDivElement>()
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useEffect(() => {
+    const o = new ResizeObserver(([e]) => setSize({ w: e.contentRect.width, h: e.contentRect.height }))
+    o.observe(box.current!)
+    return () => o.disconnect()
+  }, [])
+  const { w, h } = size, n = data.length, foot = 44
+  const { paths, at } = useMemo(() => {
+    const top = Math.max(...data.flatMap((d) => [d.premium, d.claimsPaid])) * 1.06
+    // Each month sits in the middle of its share of the width; the lines run on to both edges.
+    const x = (i: number) => ((i + 0.5) / n) * w, y = (v: number) => 8 + (1 - v / top) * (h - foot - 8)
+    const line = (k: number) => {
+      const v = data.map((d) => d.claimsPaid + (d.premium - d.claimsPaid) * k)
+      return smooth([[-2, y(v[0])], ...v.map((q, i): [number, number] => [x(i), y(q)]), [w + 2, y(v[n - 1])]])
+    }
+    return { paths: w ? Array.from({ length: THREADS + 1 }, (_, i) => line(i / THREADS)) : [], at: (i: number) => ({ x: x(i), premium: y(data[i].premium), claims: y(data[i].claimsPaid) }) }
+  }, [data, w, h, n])
+  const now = month !== null && w ? at(month) : null
+  const pick = (e: React.PointerEvent) => {
+    const b = e.currentTarget.getBoundingClientRect()
+    onMonth(Math.min(n - 1, Math.max(0, Math.floor(((e.clientX - b.left) / b.width) * n))))
+  }
+  const long = (d: Date) => d.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })
   return (
-    <div className="min-w-44 rounded-lg border border-line bg-paper px-3 py-2.5 text-[13px] shadow-[0_4px_16px_rgba(0,0,0,0.08)]">
-      <div className="mb-1.5 font-medium text-fg">{title}</div>
-      {rows.map((r) => (
-        <div key={r.label} className="flex items-center justify-between gap-4 py-0.5">
-          <span className="flex items-center gap-1.5 text-fg-muted">
-            {r.color && <span className="h-0.5 w-3" style={{ background: r.color }} />}
-            {r.label}
-          </span>
-          <span className="tabular-nums font-medium text-fg">{r.value}</span>
+    <div ref={seenRef} className="year" data-on={seen || undefined}>
+      <div
+        ref={box} className="size-full" tabIndex={0} role="slider" aria-label="Month" aria-valuemin={1} aria-valuemax={n} aria-valuenow={(month ?? n - 1) + 1}
+        aria-valuetext={month === null ? 'The last 12 months' : `${long(data[month].date)}: ${fmtMoneyShort(data[month].premium)} premium, ${fmtMoneyShort(data[month].claimsPaid)} claims`}
+        onPointerMove={pick} onPointerDown={pick} onPointerLeave={(e) => e.pointerType === 'mouse' && onMonth(null)} onBlur={() => onMonth(null)}
+        onKeyDown={(e) => {
+          const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+          if (e.key === 'Escape') onMonth(null)
+          if (step) { e.preventDefault(); onMonth(month === null ? (step > 0 ? 0 : n - 1) : Math.min(n - 1, Math.max(0, month + step))) }
+        }}
+      >
+        <svg width={w} height={h} aria-hidden className="block overflow-visible">
+          {paths.map((d, i) => (
+            <path key={i} d={d} pathLength={1} className="year-thread" data-edge={i === THREADS ? 'premium' : i === 0 ? 'claims' : undefined}
+              style={{ '--k': i / THREADS, '--mix': `${(i / THREADS) * 100}%` } as CSSProperties} />
+          ))}
+          {now && (
+            <g className="year-now" style={{ transform: `translateX(${now.x}px)` }}>
+              <line y1={0} y2={h - foot + 8} />
+              <circle className="year-dot" r={5} style={{ transform: `translateY(${now.premium}px)`, fill: 'var(--color-accent)' }} />
+              <circle className="year-dot" r={5} style={{ transform: `translateY(${now.claims}px)`, fill: 'var(--color-cool)' }} />
+            </g>
+          )}
+        </svg>
+        <div className="year-months" aria-hidden style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}>
+          {data.map((d, i) => <span key={i} data-on={month === i || undefined}>{fmtMonth(d.date)}</span>)}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** A short list of amounts: the figure does the talking, the line under it gives the proportion. `past` lights what is over it. */
+export function Bars({ data, format, past }: { data: { label: string; value: number }[]; format: (n: number) => string; past?: number }) {
+  const [ref, seen] = useSeen<HTMLDListElement>(), top = Math.max(...data.map((d) => d.value), 1e-9)
+  return (
+    <dl ref={ref} className="bars" data-on={seen || undefined}>
+      {data.map((d, i) => (
+        <div key={d.label} data-lit={(past !== undefined && d.value > past) || undefined} style={{ '--w': d.value / top, '--r': i } as CSSProperties}>
+          <dt>{d.label}</dt>
+          <dd>{format(d.value)}</dd>
+          <i aria-hidden />
         </div>
       ))}
-    </div>
-  )
-}
-
-export interface MonthPoint {
-  date: Date
-  premium: number
-  claimsPaid: number
-}
-
-/** Premium written vs claims paid per month: two series in the same unit, one axis. */
-export function PremiumClaimsChart({ data }: { data: MonthPoint[] }) {
-  const rows = data.map((d) => ({ ...d, month: fmtMonth(d.date) }))
-  const VIZ = useViz()
-  const axisTick = { fill: VIZ.inkMuted, fontSize: 12 }
-  const [box, seen] = useSeen<HTMLDivElement>()
-  const id = useId().replace(/:/g, '')
-  const still = reducedMotion()
-  return (
-    <div className="flex flex-1 flex-col">
-      <div className="mb-4 flex gap-5 text-[13px] text-fg-muted" role="list" aria-label="Legend">
-        <span role="listitem" className="flex items-center gap-2">
-          <span className="h-0.5 w-4 rounded-full" style={{ background: VIZ.premium }} /> Premium written
-        </span>
-        <span role="listitem" className="flex items-center gap-2">
-          <span className="h-0.5 w-4 rounded-full" style={{ background: VIZ.claims }} /> Claims paid
-        </span>
-      </div>
-      <div ref={box} className="min-h-80 flex-1">
-        {seen && (
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={rows} margin={{ top: 8, right: 16, bottom: 0, left: 4 }}>
-            <defs>
-              {/* Each line casts a faint glow onto the floor below it, like the stage lights. */}
-              <linearGradient id={`${id}p`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor={VIZ.premium} stopOpacity={0.22} />
-                <stop offset="1" stopColor={VIZ.premium} stopOpacity={0} />
-              </linearGradient>
-              <linearGradient id={`${id}c`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor={VIZ.claims} stopOpacity={0.18} />
-                <stop offset="1" stopColor={VIZ.claims} stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <CartesianGrid stroke={VIZ.grid} vertical={false} />
-            <XAxis dataKey="month" tick={axisTick} tickLine={false} axisLine={{ stroke: VIZ.axis }} />
-            <YAxis tick={axisTick} tickLine={false} axisLine={false} tickFormatter={fmtMoneyShort} width={56} />
-            <Tooltip
-              cursor={{ stroke: VIZ.inkMuted, strokeDasharray: '3 4' }}
-              animationDuration={160}
-              content={(p: TooltipContentProps<ValueType, NameType>) =>
-                p.active && p.payload?.length ? (
-                  <TooltipBox
-                    title={(p.payload[0].payload as MonthPoint).date.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' })}
-                    rows={[
-                      { color: VIZ.premium, label: 'Premium written', value: fmtMoney(p.payload[0].payload.premium) },
-                      { color: VIZ.claims, label: 'Claims paid', value: fmtMoney(p.payload[0].payload.claimsPaid) },
-                    ]}
-                  />
-                ) : null
-              }
-            />
-            {/* Drawn left to right as it scrolls in; claims follow premium a beat later. */}
-            <Area
-              type="monotone"
-              dataKey="premium"
-              name="Premium written"
-              stroke={VIZ.premium}
-              strokeWidth={2.2}
-              fill={`url(#${id}p)`}
-              dot={false}
-              activeDot={{ r: 5, stroke: VIZ.surface, strokeWidth: 2, fill: VIZ.premium }}
-              isAnimationActive={!still} animationDuration={1400} animationEasing="ease-in-out"
-            />
-            <Area
-              type="monotone"
-              dataKey="claimsPaid"
-              name="Claims paid"
-              stroke={VIZ.claims}
-              strokeWidth={2.2}
-              fill={`url(#${id}c)`}
-              dot={false}
-              activeDot={{ r: 5, stroke: VIZ.surface, strokeWidth: 2, fill: VIZ.claims }}
-              isAnimationActive={!still} animationBegin={300} animationDuration={1400} animationEasing="ease-in-out"
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** Horizontal single-hue bars for counts by category, value labelled at the bar end. */
-/** `tone` colours each bar by its value: only for figures that are a risk (the loss ratio), never decoration. */
-export function CountBars({ data, unit, format = fmtNum, labelWidth = 116, tone }: { data: { label: string; value: number }[]; unit: string; format?: (n: number) => string; labelWidth?: number; tone?: (v: number) => string }) {
-  const VIZ = useViz()
-  const axisTick = { fill: VIZ.inkMuted, fontSize: 12 }
-  const [box, seen] = useSeen<HTMLDivElement>()
-  return (
-    <div ref={box} style={{ height: data.length * 40 }}>
-      {seen && (
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} layout="vertical" margin={{ top: 0, right: 48, bottom: 0, left: 0 }} barCategoryGap={10}>
-          <XAxis type="number" hide />
-          <YAxis
-            type="category"
-            dataKey="label"
-            tick={{ ...axisTick, fill: VIZ.inkMuted }}
-            tickLine={false}
-            axisLine={false}
-            width={labelWidth}
-          />
-          <Tooltip
-            cursor={{ fill: VIZ.grid, fillOpacity: 0.6 }}
-            animationDuration={160}
-            content={(p: TooltipContentProps<ValueType, NameType>) =>
-              p.active && p.payload?.length ? (
-                <TooltipBox
-                  title={String(p.payload[0].payload.label)}
-                  rows={[{ label: unit, value: format(p.payload[0].payload.value) }]}
-                />
-              ) : null
-            }
-          />
-          {/* Bars grow from the axis as they scroll in; the one under the pointer takes the lamp colour. */}
-          <Bar dataKey="value" fill={VIZ.bar} activeBar={{ fill: VIZ.premium }} radius={[0, 4, 4, 0]} maxBarSize={14} isAnimationActive={!reducedMotion()} animationDuration={1000} animationEasing="ease-out">
-            {tone && data.map((d) => <Cell key={d.label} fill={tone(d.value)} />)}
-            <LabelList dataKey="value" position="right" fill={VIZ.ink} fontSize={12} fontWeight={500} formatter={(v) => format(Number(v))} />
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-      )}
-    </div>
+    </dl>
   )
 }

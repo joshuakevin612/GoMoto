@@ -5,7 +5,14 @@ export interface Group { id: string; rate: number; claims: number; policies: num
 export interface PersonRisk extends Group { gender: 'M' | 'F'; band: string }
 export interface VehicleRisk extends Group { parts: { part: string; claims: number; share: number; cost: number }[] }
 export interface StateRisk extends Group { month: string; months: number[]; weather: string | null; weatherShare: number; vehicle: string | null }
-export interface Risk { policies: number; claims: number; rate: number; people: PersonRisk[]; vehicles: VehicleRisk[]; states: StateRisk[] }
+export interface Risk { policies: number; claims: number; rate: number; people: PersonRisk[]; vehicles: VehicleRisk[]; states: StateRisk[]; matrix: Matrix }
+
+/** The Matrix: what is set against what. The first named runs across the top, except cars, which always run down the side. */
+export type Compare = 'ageCar' | 'genderCar' | 'ageGender'
+/** One tile: the rate (leaning on the India-wide pattern when claims are few) and the claims behind it. */
+export type Cell = [rate: number, claims: number]
+export interface Place extends Record<Compare, Cell[]> { rate: number; claims: number }
+export interface Matrix { cars: string[]; places: Record<string, Place> }
 
 export const asset = (path: string) => `${import.meta.env.BASE_URL}analytics/${path}`
 
@@ -20,19 +27,16 @@ export const modelOf = (p: PersonRisk) => `${p.gender}${BANDS.indexOf(p.band)}`
 export const personName = (p: PersonRisk) => `${p.gender === 'M' ? 'Men' : 'Women'} aged ${p.band.replace('-', ' to ')}`
 
 export const VEHICLE_NAME: Record<string, string> = {
-  scooter: 'Scooters', motorcycle: 'Motorcycles', cruiser: 'Cruiser bikes', entry: 'Entry cars', hatchback: 'Hatchbacks',
-  sedan: 'Compact sedans', compact: 'Compact SUVs', suv: 'SUVs', mpv: 'People carriers', auto: 'Autorickshaws',
+  entry: 'Entry hatchbacks', hatchback: 'Hatchbacks', sedan: 'Sedans', compact: 'Compact SUVs', suv: 'SUVs', mpv: 'MPVs',
 }
-/** The model on stage for each type. */
+/** The car on stage for each type. */
 export const VEHICLE_SHOWN: Record<string, string> = {
-  scooter: 'an Ola-style electric scooter', motorcycle: 'a Bajaj Pulsar', cruiser: 'a Royal Enfield', entry: 'a Maruti Suzuki Alto K10',
-  hatchback: 'a Suzuki WagonR', sedan: 'a Maruti Suzuki Dzire', compact: 'a Maruti Suzuki Brezza', suv: 'a Mahindra Scorpio-N',
-  mpv: 'a Suzuki Ertiga', auto: 'a three-wheeler autorickshaw',
+  entry: 'Maruti Suzuki Alto K10', hatchback: 'Maruti Suzuki WagonR', sedan: 'Maruti Suzuki Dzire', compact: 'Maruti Suzuki Brezza',
+  suv: 'Mahindra Scorpio-N', mpv: 'Maruti Suzuki Ertiga',
 }
 const PART: Record<string, string> = {
   bonnet: 'Bonnet', boot: 'Boot', rear_glass: 'Rear glass', side_mirrors: 'Side mirrors', fender_left: 'Left fender', fender_right: 'Right fender',
-  door_left: 'Left doors', door_right: 'Right doors', undercarriage: 'Underbody', front_fork: 'Front fork', rear_cowl: 'Tail',
-  front_panel: 'Front panel', rear_body: 'Rear body', side_panels: 'Side panels', fuel_tank: 'Fuel tank',
+  door_left: 'Left doors', door_right: 'Right doors', undercarriage: 'Underbody',
 }
 const SHORT: Record<string, string> = { 'Dadra and Nagar Haveli and Daman and Diu': 'Dadra, Daman and Diu', 'Jammu and Kashmir': 'Jammu & Kashmir' }
 export const stateName = (id: string) => SHORT[id] ?? id
@@ -60,7 +64,7 @@ export function danger(x: number): string {
   const v = Math.min(1, Math.max(0, x)) * 3, i = Math.min(2, Math.floor(v)), k = v - i
   return `rgb(${rgb[i].map((c, q) => Math.round(c + (rgb[i + 1][q] - c) * k)).join(', ')})`
 }
-/** People and vehicles share a scale: ₹50 and under is green, ₹100 (break-even) amber, ₹140 and over red. */
+/** People and cars share a scale: ₹50 and under is green, ₹100 (break-even) amber, ₹140 and over red. */
 export const rateDanger = (rate: number) => (rate - 50) / 90
 /** States sit in a narrow band, so their scale runs from the lowest to the highest state. */
 export const stateDanger = (rate: number, all: StateRisk[]) => {

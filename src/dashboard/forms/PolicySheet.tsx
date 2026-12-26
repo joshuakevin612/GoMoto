@@ -1,16 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {
-  addYear,
-  COVER_TYPES,
-  quotePremium,
-  TODAY,
-  VEHICLE_TYPES,
-  VEHICLES,
-  type CoverType,
-  type Policy,
-  type VehicleType,
-} from '../data/mock'
+import { claimsOfPolicy, customerPath, Trail } from '../links'
+import { addYear, BODY_LABEL, carName, COVER_TYPES, findCar, LOCATIONS, MAKES, modelsOf, quotePremium, TODAY, type CoverType, type Customer, type Gender, type Policy } from '../data/mock'
+import { cleanAadhaar, fmtAadhaar, isAadhaar, isPlate } from '../../shared/india'
 import { useData } from '../data/store'
 import { CURRENCY_SYMBOL, fmtDate, fmtMoney } from '../format'
 import { Button, Field, SavedLabel, fromInputDate, INPUT, Sheet, StatusTag, toInputDate } from '../ui'
@@ -20,8 +12,11 @@ import { isMoney, useForm } from './useForm'
 const MAX_YEAR = TODAY.getFullYear() + 1
 
 type Values = {
-  holder: string
-  type: string
+  aadhaar: string
+  name: string
+  gender: string
+  age: string
+  place: string
   make: string
   model: string
   year: string
@@ -31,37 +26,53 @@ type Values = {
   premium: string
 }
 
-function validate(v: Values) {
-  const e: Partial<Record<keyof Values, string>> = {}
-  if (v.holder.trim().length < 2) e.holder = 'Enter the policyholder’s full name.'
-  if (!v.make.trim()) e.make = 'Enter the make, for example Toyota.'
-  if (!v.model.trim()) e.model = 'Enter the model, for example Corolla.'
-  const y = Number(v.year)
-  if (!Number.isInteger(y) || y < 1980 || y > MAX_YEAR) e.year = `Enter a year between 1980 and ${MAX_YEAR}.`
-  if (v.plate.trim().length < 3) e.plate = 'Enter the number plate as it appears on the vehicle.'
-  if (!fromInputDate(v.start)) e.start = 'Pick the date cover begins.'
-  if (!isMoney(v.premium)) e.premium = 'Enter the annual premium in rupees, more than 0.'
-  return e
+const placeName = (c: { city: string; state: string }) => `${c.city}, ${c.state}`
+const findPlace = (s: string) => LOCATIONS.find((l) => placeName(l).toLowerCase() === s.trim().toLowerCase() || l.city.toLowerCase() === s.trim().toLowerCase())
+const tidyPlate = (s: string) => s.replace(/\s/g, '').toUpperCase()
+
+function makeValidate(customers: Map<string, Customer>, policies: Policy[], self?: string) {
+  return (v: Values) => {
+    const e: Partial<Record<keyof Values, string>> = {}
+    const id = cleanAadhaar(v.aadhaar)
+    if (!isAadhaar(v.aadhaar)) e.aadhaar = 'Enter the 12-digit Aadhaar number. It never starts with 0 or 1.'
+    else if (!customers.has(id)) {
+      if (v.name.trim().length < 2) e.name = 'Enter the customer’s full name.'
+      const age = Number(v.age)
+      if (!Number.isInteger(age) || age < 18 || age > 99) e.age = 'Enter an age from 18 to 99.'
+      if (!findPlace(v.place)) e.place = 'Pick a city from the list.'
+    }
+    const y = Number(v.year)
+    if (!Number.isInteger(y) || y < 1995 || y > MAX_YEAR) e.year = `Enter a year between 1995 and ${MAX_YEAR}.`
+    if (!isPlate(v.plate)) e.plate = 'Enter a full Indian plate, like MH 12 AB 1234.'
+    else {
+      const taken = policies.find((p) => p.id !== self && p.aadhaar !== id && (p.status === 'Active' || p.status === 'Expiring soon') && tidyPlate(p.car.plate) === tidyPlate(v.plate))
+      if (taken) e.plate = `This car is already insured by ${taken.holder} on ${taken.id}.`
+    }
+    if (!fromInputDate(v.start)) e.start = 'Pick the date cover begins.'
+    if (!isMoney(v.premium)) e.premium = 'Enter the annual premium in rupees, more than 0.'
+    return e
+  }
 }
 
 function initial(p?: Policy): Values {
+  const blank = { name: '', gender: 'F', age: '', place: '' }
   if (p)
     return {
-      holder: p.holder,
-      type: p.vehicle.type,
-      make: p.vehicle.make,
-      model: p.vehicle.model,
-      year: String(p.vehicle.year),
-      plate: p.vehicle.plate,
+      ...blank,
+      aadhaar: fmtAadhaar(p.aadhaar),
+      make: p.car.make,
+      model: p.car.model,
+      year: String(p.car.year),
+      plate: p.car.plate,
       cover: p.cover,
       start: toInputDate(p.start),
       premium: String(p.premium),
     }
   return {
-    holder: '',
-    type: 'Car',
-    make: '',
-    model: '',
+    ...blank,
+    aadhaar: '',
+    make: MAKES[0],
+    model: modelsOf(MAKES[0])[0].model,
     year: String(TODAY.getFullYear() - 3),
     plate: '',
     cover: 'Comprehensive',
@@ -72,16 +83,18 @@ function initial(p?: Policy): Values {
 
 /** Add a policy (no `policy`) or edit and delete an existing one. */
 export function PolicySheet({ policy, onClose }: { policy?: Policy; onClose: () => void }) {
-  const { addPolicy, updatePolicy, deletePolicy, claims } = useData()
+  const { customers, policies, addPolicy, updatePolicy, deletePolicy, claims } = useData()
   const [closing, close] = useAnimatedClose(onClose)
   const [saved, setSaved] = useState(false)
-  const f = useForm(initial(policy), validate, 'policy')
+  const byId = useMemo(() => new Map(customers.map((c) => [c.aadhaar, c])), [customers])
+  const f = useForm(initial(policy), makeValidate(byId, policies, policy?.id), 'policy')
   const v = f.values
 
-  const quote = Number(v.year) >= 1980 ? quotePremium(v.type as VehicleType, v.cover as CoverType, Number(v.year)) : null
+  const known = byId.get(cleanAadhaar(v.aadhaar))
+  const theirCars = known ? new Set(policies.filter((p) => p.aadhaar === known.aadhaar).map((p) => p.car.plate)).size : 0
+  const model = findCar(v.make, v.model)
+  const quote = Number(v.year) >= 1995 ? quotePremium(v.make, v.model, v.cover as CoverType, Number(v.year)) : null
   const start = fromInputDate(v.start)
-  const makes = VEHICLES[v.type as VehicleType]
-  const models = makes.find(([m]) => m.toLowerCase() === v.make.trim().toLowerCase())?.[1] ?? []
   const claimCount = policy ? claims.filter((c) => c.policyId === policy.id).length : 0
 
   // New policies take the standard rate until someone types their own premium.
@@ -94,21 +107,17 @@ export function PolicySheet({ policy, onClose }: { policy?: Policy; onClose: () 
   function save(e: React.FormEvent) {
     e.preventDefault()
     if (saved || !f.submit()) return
+    const place = findPlace(v.place)
+    const who: Customer = known ?? { aadhaar: cleanAadhaar(v.aadhaar), name: v.name.trim(), gender: v.gender as Gender, age: Number(v.age), city: place!.city, state: place!.state }
     const draft = {
-      holder: v.holder.trim(),
-      vehicle: {
-        type: v.type as VehicleType,
-        make: v.make.trim(),
-        model: v.model.trim(),
-        year: Number(v.year),
-        plate: v.plate.trim().toUpperCase(),
-      },
+      aadhaar: who.aadhaar,
+      car: { body: model!.body, make: v.make, model: v.model, year: Number(v.year), plate: v.plate.trim().toUpperCase().replace(/\s+/g, ' ') },
       cover: v.cover as CoverType,
       premium: Math.round(Number(v.premium)),
       start: start!,
     }
-    if (policy) updatePolicy(policy.id, draft)
-    else addPolicy(draft)
+    if (policy) updatePolicy(policy.id, draft, who)
+    else addPolicy(draft, who)
     // A beat to see the tick, then the sheet leaves.
     setSaved(true)
     setTimeout(close, reducedMotion() ? 0 : 520)
@@ -119,11 +128,17 @@ export function PolicySheet({ policy, onClose }: { policy?: Policy; onClose: () 
       open
       closing={closing}
       onClose={close}
-      title={policy ? policy.holder : 'New policy'}
+      title={policy ? carName(policy.car) : 'New policy'}
       meta={
         policy ? (
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="tabular-nums">{policy.id}</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Trail
+              items={[
+                { label: policy.holder, to: customerPath(policy.aadhaar) },
+                { label: policy.id },
+                ...(claimCount ? [{ label: `${claimCount} ${claimCount === 1 ? 'claim' : 'claims'}`, to: claimsOfPolicy(policy.id) }] : []),
+              ]}
+            />
             <StatusTag status={policy.status} />
           </span>
         ) : (
@@ -152,47 +167,84 @@ export function PolicySheet({ policy, onClose }: { policy?: Policy; onClose: () 
       }
     >
       <form id="policy-form" onSubmit={save} noValidate className="space-y-1">
-        <Field label="Policyholder" htmlFor="policy-holder" error={f.errorFor('holder')}>
-          <input {...f.bind('holder')} autoComplete="off" aria-required className={INPUT} />
-        </Field>
+        <fieldset>
+          <legend className="t-heading mb-4 text-[1.25rem]">Customer</legend>
+          <Field
+            label="Aadhaar number"
+            htmlFor="policy-aadhaar"
+            error={f.errorFor('aadhaar')}
+            hint={known ? undefined : 'Twelve digits. If we already insure this person, their details fill in.'}
+          >
+            <input
+              {...f.bind('aadhaar')}
+              onChange={(e) => f.set('aadhaar', fmtAadhaar(cleanAadhaar(e.target.value).slice(0, 12)))}
+              inputMode="numeric"
+              autoComplete="off"
+              aria-required
+              className={`${INPUT} tabular-nums`}
+            />
+          </Field>
+          {known ? (
+            <p key={known.aadhaar} className="fade-in -mt-3 mb-5 text-sm text-fg-muted">
+              <Link to={customerPath(known.aadhaar)} className="font-medium text-fg underline underline-offset-2">{known.name}</Link>, {known.age}, {placeName(known)}. {theirCars} {theirCars === 1 ? 'car' : 'cars'} on record.
+            </p>
+          ) : (
+            isAadhaar(v.aadhaar) && (
+              <div className="fade-in grid grid-cols-2 gap-x-4">
+                <Field label="Full name" htmlFor="policy-name" error={f.errorFor('name')} className="col-span-2">
+                  <input {...f.bind('name')} autoComplete="off" aria-required className={INPUT} />
+                </Field>
+                <Field label="Gender" htmlFor="policy-gender">
+                  <select {...f.bind('gender')} className={INPUT}>
+                    <option value="F">Female</option>
+                    <option value="M">Male</option>
+                  </select>
+                </Field>
+                <Field label="Age" htmlFor="policy-age" error={f.errorFor('age')}>
+                  <input {...f.bind('age')} inputMode="numeric" autoComplete="off" aria-required className={`${INPUT} tabular-nums`} />
+                </Field>
+                <Field label="City" htmlFor="policy-place" error={f.errorFor('place')} className="col-span-2">
+                  <input {...f.bind('place')} list="policy-places" autoComplete="off" aria-required className={INPUT} />
+                  <datalist id="policy-places">
+                    {LOCATIONS.map((l) => <option key={placeName(l)} value={placeName(l)} />)}
+                  </datalist>
+                </Field>
+              </div>
+            )
+          )}
+        </fieldset>
 
-        <fieldset className="pt-2">
-          <legend className="mb-3 text-[15px] font-semibold">Vehicle</legend>
+        <fieldset>
+          <legend className="t-heading mb-4 pt-8 text-[1.25rem]">Car</legend>
           <div className="grid grid-cols-2 gap-x-4">
-            <Field label="Type" htmlFor="policy-type" className="col-span-2">
-              <select {...f.bind('type')} className={INPUT}>
-                {VEHICLE_TYPES.map((t) => (
-                  <option key={t}>{t}</option>
-                ))}
+            <Field label="Make" htmlFor="policy-make">
+              <select
+                {...f.bind('make')}
+                onChange={(e) => {
+                  f.set('make', e.target.value)
+                  f.set('model', modelsOf(e.target.value)[0].model)
+                }}
+                className={INPUT}
+              >
+                {MAKES.map((m) => <option key={m}>{m}</option>)}
               </select>
             </Field>
-            <Field label="Make" htmlFor="policy-make" error={f.errorFor('make')}>
-              <input {...f.bind('make')} list="policy-makes" autoComplete="off" aria-required className={INPUT} />
-              <datalist id="policy-makes">
-                {makes.map(([m]) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
-            </Field>
-            <Field label="Model" htmlFor="policy-model" error={f.errorFor('model')}>
-              <input {...f.bind('model')} list="policy-models" autoComplete="off" aria-required className={INPUT} />
-              <datalist id="policy-models">
-                {models.map((m) => (
-                  <option key={m} value={m} />
-                ))}
-              </datalist>
+            <Field label="Model" htmlFor="policy-model" hint={model && BODY_LABEL[model.body]}>
+              <select {...f.bind('model')} className={INPUT}>
+                {modelsOf(v.make).map((m) => <option key={m.model}>{m.model}</option>)}
+              </select>
             </Field>
             <Field label="Year" htmlFor="policy-year" error={f.errorFor('year')}>
               <input {...f.bind('year')} inputMode="numeric" autoComplete="off" aria-required className={`${INPUT} tabular-nums`} />
             </Field>
             <Field label="Number plate" htmlFor="policy-plate" error={f.errorFor('plate')}>
-              <input {...f.bind('plate')} autoComplete="off" placeholder="B 1234 ABC" aria-required className={`${INPUT} uppercase placeholder:normal-case`} />
+              <input {...f.bind('plate')} autoComplete="off" placeholder="MH 12 AB 1234" aria-required className={`${INPUT} uppercase placeholder:normal-case`} />
             </Field>
           </div>
         </fieldset>
 
-        <fieldset className="pt-2">
-          <legend className="mb-3 text-[15px] font-semibold">Cover</legend>
+        <fieldset>
+          <legend className="t-heading mb-4 pt-8 text-[1.25rem]">Cover</legend>
           <Field label="Cover type" htmlFor="policy-cover">
             <select {...f.bind('cover')} className={INPUT}>
               {COVER_TYPES.map((c) => (

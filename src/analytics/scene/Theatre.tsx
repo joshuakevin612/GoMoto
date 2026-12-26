@@ -33,7 +33,7 @@ export function Theatre() {
   const tint = useMemo(() => new THREE.Color(), []), mix = useMemo(() => new THREE.Color(), [])
 
   useFrame(({ clock }) => {
-    const s = story.screen, lit = s !== 'states'
+    const s = story.screen, lit = s === 'people' || s === 'vehicles'
     root.current!.visible = lit || warming()
     if (!lit) {
       for (const l of [key, rimL, rimR, fill]) l.current!.intensity = 0

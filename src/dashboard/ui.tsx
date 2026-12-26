@@ -1,8 +1,8 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
-import type { ClaimStatus, PolicyStatus } from './data/mock'
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react'
+import { type Car, type ClaimStatus, type PolicyStatus } from './data/mock'
 import { useData } from './data/store'
-import { useCountUp, useSlidingIndicator } from './motion'
-import { useViz } from './theme'
+import { reducedMotion, useSeen, useSlidingIndicator } from './motion'
+import { useTheme } from './theme'
 
 // ---------- buttons ----------
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -10,7 +10,7 @@ const BTN: Record<Variant, string> = {
   primary: 'btn-primary bg-accent text-on-accent font-medium hover:bg-accent-hover border border-transparent',
   secondary: 'bg-paper text-fg border border-line-strong hover:bg-canvas',
   ghost: 'bg-transparent text-fg-muted border border-transparent hover:bg-canvas hover:text-fg',
-  danger: 'bg-paper text-error border border-line-strong hover:bg-st-red-bg',
+  danger: 'bg-transparent text-fg-muted border border-transparent hover:bg-canvas hover:text-fg',
 }
 export function Button({
   variant = 'secondary',
@@ -34,23 +34,20 @@ export function Panel({
   action,
   children,
   className = '',
-  flush = false,
 }: {
   title?: string
   subtitle?: string
   action?: ReactNode
   children: ReactNode
   className?: string
-  /** Let a table run to the panel edges. */
-  flush?: boolean
 }) {
   return (
-    <section className={`spot rounded-lg border border-line bg-paper ${flush ? '' : 'p-6'} ${className}`}>
+    <section className={`${className}`}>
       {(title || action) && (
-        <header className={`flex items-start justify-between gap-4 ${flush ? 'px-6 pb-5 pt-6' : 'mb-6'}`}>
+        <header className={`flex items-start justify-between gap-4 mb-8`}>
           <div>
-            {title && <h2 className="t-heading text-[1.1875rem]">{title}</h2>}
-            {subtitle && <p className="mt-1.5 text-[13px] text-fg-muted">{subtitle}</p>}
+            {title && <h2 className="t-heading text-[clamp(1.75rem,2.6vw,2.5rem)]"><Rise>{title}</Rise></h2>}
+            {subtitle && <p className="mt-2 max-w-[62ch] text-sm text-fg-muted">{subtitle}</p>}
           </div>
           {action}
         </header>
@@ -61,91 +58,79 @@ export function Panel({
 }
 
 /**
- * Twelve months as a small line that draws itself in, with a soft fill below and a dot on the latest month.
- * Purely a picture: the figure and its change beside it carry the meaning.
+ * A figure on an odometer: every digit is a reel that rolls to its number, units first, the way a car counts
+ * kilometres. It rolls up from zero when it appears and on from the old reading when the data changes.
  */
-function Sparkline({ values, color }: { values: number[]; color: string }) {
-  const id = useId()
-  const W = 120, H = 36, pad = 3
-  const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1
-  const pts = values.map((v, i) => [(i / (values.length - 1)) * W, pad + (1 - (v - lo) / span) * (H - pad * 2)] as const)
-  const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('')
-  const [lx, ly] = pts[pts.length - 1]
+export function Odometer({ text }: { text: string }) {
+  const [on, setOn] = useState(reducedMotion)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setOn(true)))
+    return () => cancelAnimationFrame(id)
+  }, [])
+  const chars = [...text]
   return (
-    <svg aria-hidden viewBox={`-4 0 ${W + 8} ${H}`} className="spark pointer-events-none absolute bottom-5 right-6 h-9 w-[34%] max-w-36 overflow-visible">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor={color} stopOpacity="0.28" />
-          <stop offset="1" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path className="spark-fill" d={`${line}L${W},${H}L0,${H}Z`} fill={`url(#${id})`} />
-      <path className="spark-line" d={line} pathLength={1} fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      <circle className="spark-dot" cx={lx} cy={ly} r={2.6} fill={color} />
-    </svg>
+    <span className="odo">
+      <span className="sr-only">{text}</span>
+      <span aria-hidden className="inline-flex">
+        {chars.map((c, i) => {
+          const place = chars.length - i // from the right, so a reel keeps its place when the figure grows
+          return /\d/.test(c) ? (
+            <span key={place} className="odo-window">
+              <span className="odo-reel" style={{ '--d': on ? Number(c) : 0, '--p': place } as CSSProperties}>
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => <span key={n}>{n}</span>)}
+              </span>
+            </span>
+          ) : (
+            <span key={place} className="whitespace-pre">{c}</span>
+          )
+        })}
+      </span>
+    </span>
   )
 }
 
-/** A row of headline figures in one panel, split by hairlines. */
-export function StatStrip({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-2 xl:grid-cols-4">{children}</div>
+/** An Indian number plate, with the blue IND strip. */
+export function Plate({ car, size = 'sm' }: { car: Car; size?: 'sm' | 'lg' }) {
+  return (
+    <span className={`plate ${size === 'lg' ? 'plate-lg' : ''}`}>
+      <span aria-hidden className="plate-ind">IND</span>
+      <span className="plate-no">{car.plate}</span>
+    </span>
+  )
 }
 
-export function Stat({
-  label,
-  value,
-  format,
-  change,
-  good,
-  trend,
-}: {
-  label: string
-  value: number
-  format: (n: number) => string
-  change: string
-  good?: boolean
-  /** The last twelve months, oldest first: drawn as a sparkline in the corner. */
-  trend?: number[]
-}) {
-  const shown = useCountUp(value)
-  const viz = useViz()
+/** A headline figure and what it counts, hung from a hairline. */
+export function Stat({ label, value }: { label: string; value: string }) {
+  const [ref, seen] = useSeen<HTMLDivElement>()
   return (
-    <div className="spot relative bg-paper px-6 py-6">
-      {trend && <Sparkline values={trend} color={good === undefined ? viz.inkMuted : good ? viz.good : viz.bad} />}
-      <div className="text-[13px] text-fg-muted">{label}</div>
-      <div className="t-heading mt-3 text-[2.125rem] tabular-nums" aria-label={format(value)}>
-        {format(shown)}
-      </div>
-      <div className="mt-2 text-[13px] tabular-nums text-fg-muted">
-        {good === undefined ? (
-          change
-        ) : (
-          <>
-            <span className="font-medium" style={{ color: good ? viz.good : viz.bad }}>
-              {change.split(' ')[0]}
-            </span>{' '}
-            {change.split(' ').slice(1).join(' ')}
-          </>
-        )}
-      </div>
+    <div ref={ref} className="rule pt-7" data-on={seen || undefined}>
+      <div className="figure min-h-[1em] text-[clamp(3.5rem,6vw,5.75rem)]">{seen && <Odometer text={value} />}</div>
+      <div className="mt-6 text-fg-muted">{label}</div>
     </div>
   )
 }
 
+/** One line of a heading, coming up from behind its own baseline the first time it is seen. */
+export function Rise({ children }: { children: ReactNode }) {
+  const [ref, seen] = useSeen<HTMLSpanElement>()
+  return <span ref={ref} className="rise" data-on={seen || undefined}><span>{children}</span></span>
+}
+
 // ---------- status ----------
+/** The word carries the state. The Lamp picks out what is waiting on someone; what is finished steps back. */
 const TONE: Record<ClaimStatus | PolicyStatus, string> = {
-  Open: 'bg-st-amber-bg text-st-amber-fg',
-  'In review': 'bg-st-grey-bg text-st-grey-fg',
-  Approved: 'bg-st-blue-bg text-st-blue-fg',
-  Paid: 'bg-st-green-bg text-st-green-fg',
-  Rejected: 'bg-st-red-bg text-st-red-fg',
-  Upcoming: 'bg-st-violet-bg text-st-violet-fg',
-  Active: 'bg-st-green-bg text-st-green-fg',
-  'Expiring soon': 'bg-st-amber-bg text-st-amber-fg',
-  Lapsed: 'bg-st-grey-bg text-st-grey-fg',
+  Open: 'text-accent-ink',
+  'In review': 'text-fg',
+  Approved: 'text-fg',
+  Paid: 'text-fg-muted',
+  Rejected: 'text-fg-muted',
+  Upcoming: 'text-fg-muted',
+  Active: 'text-fg',
+  'Expiring soon': 'text-accent-ink',
+  Lapsed: 'text-fg-muted',
 }
 export function StatusTag({ status }: { status: ClaimStatus | PolicyStatus }) {
-  return <span className={`inline-block whitespace-nowrap rounded px-1.5 py-px text-[13px] font-medium ${TONE[status]}`}>{status}</span>
+  return <span className={`whitespace-nowrap ${TONE[status]}`}>{status}</span>
 }
 
 // ---------- filters ----------
@@ -163,7 +148,7 @@ export function Segmented<T extends string>({
   const ref = useRef<HTMLDivElement>(null)
   const thumb = useSlidingIndicator(ref, '[aria-pressed="true"]', [value], 'width')
   return (
-    <div ref={ref} role="group" aria-label={label} className="relative flex max-w-full gap-0.5 overflow-x-auto [scrollbar-width:none] rounded-md bg-canvas p-0.5">
+    <div ref={ref} role="group" aria-label={label} className="relative flex max-w-full gap-7 overflow-x-auto [scrollbar-width:none]">
       <span aria-hidden className="seg-thumb" style={thumb} />
       {options.map((o) => (
         <button
@@ -171,8 +156,8 @@ export function Segmented<T extends string>({
           type="button"
           aria-pressed={value === o}
           onClick={() => onChange(o)}
-          className={`relative h-8 shrink-0 cursor-pointer whitespace-nowrap rounded px-3 text-sm ${
-            value === o ? 'font-medium text-fg' : 'text-fg-muted hover:text-fg'
+          className={`relative h-10 shrink-0 cursor-pointer whitespace-nowrap ${
+            value === o ? 'text-fg' : 'text-fg-muted hover:text-fg'
           }`}
         >
           {o}
@@ -185,7 +170,7 @@ export function Segmented<T extends string>({
 export function SearchBox({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
   return (
     <div className="relative w-full sm:w-72">
-      <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
+      <svg viewBox="0 0 20 20" className="pointer-events-none absolute left-0 top-1/2 size-4 -translate-y-1/2 text-fg-muted" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
         <circle cx="9" cy="9" r="6" />
         <path d="m14 14 4 4" strokeLinecap="round" />
       </svg>
@@ -196,7 +181,7 @@ export function SearchBox({ value, onChange, label }: { value: string; onChange:
         placeholder="Search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`${INPUT} pl-9`}
+        className="h-10 w-full border-0 border-b border-line-strong bg-transparent pl-7 text-base text-fg placeholder:text-fg-muted hover:border-fg-muted focus:border-accent"
       />
     </div>
   )
@@ -224,7 +209,7 @@ export function Field({
   className?: string
 }) {
   return (
-    <div className={className}>
+    <div className={`pb-2 ${className}`}>
       <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-medium">
         {label}
         {optional && <span className="font-normal text-fg-muted"> (optional)</span>}
@@ -256,6 +241,7 @@ export function Sheet({
   children: ReactNode
   footer: ReactNode
 }) {
+  const theme = useTheme()
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const d = ref.current
@@ -267,18 +253,19 @@ export function Sheet({
     <dialog
       ref={ref}
       className={`sheet dash ${closing ? 'closing' : ''}`}
+      data-theme={theme}
       aria-labelledby="sheet-title"
       onCancel={(e) => (e.preventDefault(), onClose())}
       onClick={(e) => e.target === ref.current && onClose()}
     >
       {open && (
         <div className="flex h-full flex-col">
-          <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
+          <header className="flex items-start justify-between gap-4 border-b border-line px-6 pb-5 pt-6">
             <div className="min-w-0">
-              <h2 id="sheet-title" className="text-lg font-semibold">
+              <h2 id="sheet-title" className="t-heading text-[1.625rem]">
                 {title}
               </h2>
-              {meta && <div className="mt-0.5 text-[13px] text-fg-muted">{meta}</div>}
+              {meta && <div className="mt-2.5 text-sm text-fg-muted">{meta}</div>}
             </div>
             <button
               type="button"
@@ -365,14 +352,14 @@ export function DataTable<T>({
   onOpen?: (r: T) => void
   empty: ReactNode
 }) {
-  const pad = (i: number) => `${i === 0 ? 'pl-6' : 'pl-4'} ${i === columns.length - 1 ? 'pr-6' : 'pr-4'}`
+  const pad = (i: number) => `${i === 0 ? '' : 'pl-6'}`
   return (
-    <div className="overflow-x-auto overflow-y-hidden">
-      <table className="w-full border-collapse text-sm">
+    <div className="list overflow-x-auto overflow-y-hidden">
+      <table className="w-full border-collapse">
         <thead>
-          <tr className="border-y border-line bg-canvas text-left text-[13px] text-fg-muted">
+          <tr className="border-b border-line text-left text-sm text-fg-muted">
             {columns.map((c, i) => (
-              <th key={c.header} scope="col" className={`whitespace-nowrap py-2.5 font-medium ${pad(i)} ${c.numeric ? 'text-right' : ''} ${c.hideBelow ? HIDE[c.hideBelow] : ''}`}>
+              <th key={c.header} scope="col" className={`whitespace-nowrap pb-4 font-normal ${pad(i)} ${c.numeric ? 'text-right' : ''} ${c.hideBelow ? HIDE[c.hideBelow] : ''}`}>
                 {c.header}
               </th>
             ))}
@@ -391,16 +378,16 @@ export function DataTable<T>({
               key={flashId === rowKey(r) ? `${rowKey(r)}*` : rowKey(r)}
               onClick={onOpen ? () => onOpen(r) : undefined}
               style={{ '--r': Math.min(n, 14) } as CSSProperties}
-              className={`border-b border-line last:border-b-0 ${onOpen ? 'cursor-pointer hover:bg-canvas' : ''} ${flashId === rowKey(r) ? 'row-flash' : ''}`}
+              className={`border-b border-line ${onOpen ? 'cursor-pointer' : ''} ${flashId === rowKey(r) ? 'row-flash' : ''}`}
             >
               {columns.map((c, i) => (
-                <td key={c.header} className={`py-3 align-middle ${pad(i)} ${c.numeric ? 'text-right tabular-nums' : ''} ${c.hideBelow ? HIDE[c.hideBelow] : ''}`}>
+                <td key={c.header} className={`py-5 align-middle ${pad(i)} ${c.numeric ? 'text-right tabular-nums' : ''} ${c.hideBelow ? HIDE[c.hideBelow] : ''}`}>
                   {i === 0 && onOpen ? (
                     <button
                       type="button"
                       onClick={(e) => (e.stopPropagation(), onOpen(r))}
                       aria-label={rowLabel ? `Open ${rowLabel(r)}` : undefined}
-                      className="cursor-pointer rounded text-left hover:underline"
+                      className="cursor-pointer rounded text-left"
                     >
                       {c.cell(r)}
                     </button>
@@ -429,9 +416,9 @@ export function Empty({ title, body, action }: { title: string; body: string; ac
 
 export function Pager({ page, pages, onPage, total, noun }: { page: number; pages: number; onPage: (p: number) => void; total: number; noun: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 border-t border-line px-6 py-3 text-[13px] text-fg-muted">
+    <div className="flex items-center justify-between gap-4 pt-8 text-sm text-fg-muted">
       <span className="tabular-nums">
-        {total.toLocaleString()} {noun}
+        {total.toLocaleString('en-IN')} {total === 1 ? noun.replace(/ies$/, 'y').replace(/s$/, '') : noun}
       </span>
       <div className="flex items-center gap-2">
         <span className="mr-1 tabular-nums">
@@ -468,6 +455,16 @@ export function SavedLabel() {
         <path d="m4.5 10.5 3.5 3.5 7.5-8" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
       Saved
+    </span>
+  )
+}
+
+/** What a row is about, with the detail that places it on a quieter line below. */
+export function Lead({ children, sub }: { children: ReactNode; sub: ReactNode }) {
+  return (
+    <span className="block">
+      <span className="block text-[1.125rem] leading-snug tracking-[-0.015em]">{children}</span>
+      <span className="mt-0.5 block text-sm text-fg-muted">{sub}</span>
     </span>
   )
 }

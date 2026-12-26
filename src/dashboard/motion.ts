@@ -41,36 +41,11 @@ export function useSlidingIndicator(
     // Fonts load after first paint and change widths; re-measure then and on resize.
     document.fonts?.ready.then(measure)
     addEventListener('resize', measure)
-    return () => removeEventListener('resize', measure)
-  }, [measure])
+    const o = new ResizeObserver(measure)
+    for (const child of container.current?.children ?? []) if (!child.hasAttribute('aria-hidden')) o.observe(child)
+    return () => { removeEventListener('resize', measure); o.disconnect() }
+  }, [measure, container])
   return style
-}
-
-const easeOut = (t: number) => 1 - Math.pow(1 - t, 4)
-
-/**
- * A number that runs up to its value on first show, and from the old value to
- * the new one when the data changes, so a save visibly moves the figure.
- */
-export function useCountUp(target: number, ms = 900) {
-  const [v, setV] = useState(() => (reducedMotion() ? target : 0))
-  const from = useRef(v)
-  useEffect(() => {
-    if (reducedMotion()) return setV(target)
-    const start = performance.now()
-    const a = from.current
-    let raf = 0
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / ms)
-      const next = a + (target - a) * easeOut(t)
-      from.current = next
-      setV(next)
-      if (t < 1) raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [target, ms])
-  return v
 }
 
 /** Lets an overlay play its exit before it is removed. */
@@ -108,42 +83,6 @@ export function markDirection(to: string, order: readonly { to: string }[]) {
   document.documentElement.dataset.dir = next < from ? 'back' : 'forward'
 }
 
-/** One delegated listener: every button and nav link ripples from the exact click point. */
-export function installRipples(root: Document = document) {
-  const onDown = (e: PointerEvent) => {
-    if (e.button !== 0 || reducedMotion()) return
-    const t = (e.target as Element | null)?.closest<HTMLElement>('.dash button:not(:disabled), .dash a.nav-link')
-    if (!t) return
-    const r = t.getBoundingClientRect()
-    const size = Math.max(r.width, r.height) * 2.2
-    const dot = document.createElement('span')
-    dot.className = 'ripple'
-    dot.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - r.left}px;top:${e.clientY - r.top}px`
-    t.appendChild(dot)
-    dot.addEventListener('animationend', () => dot.remove(), { once: true })
-  }
-  // Colour answers the click once it lands (restarted on every click).
-  const onClick = (e: MouseEvent) => {
-    const t = (e.target as Element | null)?.closest<HTMLElement>('.dash button:not(:disabled), .dash a.nav-link')
-    if (!t || reducedMotion()) return
-    t.classList.remove('clicked')
-    void t.offsetWidth
-    t.classList.add('clicked')
-    const done = (ev: AnimationEvent) => {
-      if (ev.target !== t) return // ignore the ripple's own end
-      t.classList.remove('clicked')
-      t.removeEventListener('animationend', done)
-    }
-    t.addEventListener('animationend', done)
-  }
-  root.addEventListener('pointerdown', onDown)
-  root.addEventListener('click', onClick)
-  return () => {
-    root.removeEventListener('pointerdown', onDown)
-    root.removeEventListener('click', onClick)
-  }
-}
-
 /**
  * True once the element has scrolled a quarter into view, and stays true. Charts mount then, so their
  * draw-in plays where it can be seen instead of below the fold on page load.
@@ -162,19 +101,3 @@ export function useSeen<T extends Element>() {
   return [ref, seen] as const
 }
 
-/**
- * The stage spotlight, in miniature: cards marked `.spot` catch a soft warm light, and a lit edge, where the
- * pointer is. One delegated listener writes the pointer position into --mx/--my on the card under it.
- */
-export function installSpotlight(root: Document = document) {
-  if (typeof matchMedia !== 'undefined' && !matchMedia('(hover: hover)').matches) return () => {}
-  const onMove = (e: PointerEvent) => {
-    const card = (e.target as Element | null)?.closest<HTMLElement>('.dash .spot')
-    if (!card) return
-    const r = card.getBoundingClientRect()
-    card.style.setProperty('--mx', `${e.clientX - r.left}px`)
-    card.style.setProperty('--my', `${e.clientY - r.top}px`)
-  }
-  root.addEventListener('pointermove', onMove, { passive: true })
-  return () => root.removeEventListener('pointermove', onMove)
-}

@@ -1,31 +1,50 @@
 // Generated demo data for the GoMoto dashboard. NOT real customers or policies.
-// A seeded random generator keeps the seed identical on every load; dates are
-// relative to today so the dashboard always looks current. The live, editable
-// copy lives in ./store.tsx; this module holds the seed, the reference lists the
-// forms use, and the pure calculations the Overview runs on whatever is in the store.
+//
+// Everything hangs off the customer. A customer IS their Aadhaar number; a policy carries that number and
+// the one car it covers; a claim carries its policy number. One customer, any number of cars and policies.
+//
+// A seeded random generator keeps the seed identical on every load; dates are relative to today so the
+// dashboard always looks current. The live, editable copy lives in ./store.tsx; this module holds the seed,
+// the reference lists the forms use, and the pure calculations the Overview runs on whatever is in the store.
+import { BODIES, BODY_LABEL, BODY_SHARE, CARS, CITIES, COST_FACTOR, depreciation, nameFor, OD_RATE, plateFor, sampleAadhaar, STATES, tpPremium, type Body, type Gender } from '../../shared/india'
+
+export { BODIES, BODY_LABEL, CARS, type Body, type Gender }
 
 export type CoverType = 'Comprehensive' | 'Third-party, fire & theft' | 'Third-party only'
-export type VehicleType = 'Car' | 'SUV' | 'Two-wheeler' | 'Commercial'
 export type PolicyStatus = 'Upcoming' | 'Active' | 'Expiring soon' | 'Lapsed'
 export type ClaimStatus = 'Open' | 'In review' | 'Approved' | 'Paid' | 'Rejected'
 export type IncidentType = 'Collision' | 'Theft' | 'Windscreen' | 'Flood damage' | 'Fire' | 'Third-party liability'
 
-export interface Policy {
+export interface Customer {
+  /** The customer id: 12 digits, no spaces. */
+  aadhaar: string
+  name: string
+  gender: Gender
+  age: number
+  city: string
+  state: string
+}
+
+export interface Car { body: Body; make: string; model: string; year: number; plate: string }
+
+/** What is stored for a policy: whose it is, and the car it covers. */
+export interface PolicyRecord {
   id: string
-  holder: string
-  vehicle: { type: VehicleType; make: string; model: string; year: number; plate: string }
+  aadhaar: string
+  car: Car
   cover: CoverType
   premium: number
   start: Date
   end: Date
   status: PolicyStatus
 }
+/** A policy with its customer's name looked up, as the pages show it. */
+export interface Policy extends PolicyRecord { holder: string }
 
-export interface Claim {
+/** What is stored for a claim: the policy it was made on, and what happened. */
+export interface ClaimRecord {
   id: string
   policyId: string
-  holder: string
-  vehicle: string
   incident: IncidentType
   reported: Date
   claimed: number
@@ -34,6 +53,26 @@ export interface Claim {
   paidOn?: Date
   status: ClaimStatus
   handler: string
+}
+/** A claim with its customer and car looked up through the policy. */
+export interface Claim extends ClaimRecord { aadhaar: string; holder: string; vehicle: string }
+
+export interface Records { customers: Customer[]; policies: PolicyRecord[]; claims: ClaimRecord[] }
+
+export const carName = (c: Car) => `${c.make} ${c.model}`
+
+/** Follows the links: customer to policy to claim. */
+export function join({ customers, policies, claims }: Records): { policies: Policy[]; claims: Claim[] } {
+  const who = new Map(customers.map((c) => [c.aadhaar, c.name]))
+  const joined = policies.map((p) => ({ ...p, holder: who.get(p.aadhaar) ?? 'Unknown customer' }))
+  const byId = new Map(joined.map((p) => [p.id, p]))
+  return {
+    policies: joined,
+    claims: claims.map((c) => {
+      const p = byId.get(c.policyId)
+      return { ...c, aadhaar: p?.aadhaar ?? '', holder: p?.holder ?? 'Unknown customer', vehicle: p ? carName(p.car) : 'Unknown car' }
+    }),
+  }
 }
 
 // ---------- seeded randomness ----------
@@ -46,7 +85,7 @@ function mulberry32(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 }
-const rand = mulberry32(20261211)
+const rand = mulberry32(20261226)
 const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)]
 const between = (a: number, b: number) => a + rand() * (b - a)
 const weighted = <T,>(pairs: [T, number][]) => {
@@ -69,26 +108,20 @@ const addMonths = (d: Date, n: number) => {
 }
 
 // ---------- reference lists ----------
-// Names, plates and places are drawn from across India; first and last names are paired by region.
-const PEOPLE: [string[], string[], string[]][] = [
-  // [first names, surnames, plate prefixes with their RTO numbers]
-  [['Aarav', 'Rohan', 'Vikram', 'Ananya', 'Priya', 'Neha', 'Rahul', 'Pooja', 'Amit', 'Sneha'], ['Sharma', 'Verma', 'Gupta', 'Agarwal', 'Singh', 'Chauhan'], ['DL 3C', 'DL 8S', 'UP 16', 'UP 32', 'HR 26', 'RJ 14']],
-  [['Aditya', 'Sanket', 'Omkar', 'Shruti', 'Rutuja', 'Tejas', 'Kavya', 'Yash', 'Isha', 'Pranav'], ['Patil', 'Deshmukh', 'Kulkarni', 'Joshi', 'Shah', 'Patel', 'Mehta'], ['MH 12', 'MH 02', 'MH 14', 'GJ 01', 'GJ 05']],
-  [['Karthik', 'Divya', 'Arjun', 'Lakshmi', 'Siddharth', 'Meera', 'Vignesh', 'Keerthana', 'Harish', 'Anjali'], ['Iyer', 'Reddy', 'Nair', 'Menon', 'Rao', 'Krishnan', 'Pillai'], ['TN 09', 'TN 22', 'KA 03', 'KA 51', 'TS 09', 'KL 07', 'AP 39']],
-  [['Arnab', 'Sourav', 'Riya', 'Debjani', 'Ankit', 'Puja', 'Subhajit', 'Tanya', 'Rakesh', 'Mousumi'], ['Banerjee', 'Das', 'Ghosh', 'Mukherjee', 'Sahu', 'Kumar', 'Bora'], ['WB 02', 'WB 74', 'OD 02', 'BR 01', 'AS 01', 'JH 01']],
-  [['Gurpreet', 'Harleen', 'Manpreet', 'Jaspreet', 'Arshdeep', 'Simran'], ['Gill', 'Sandhu', 'Dhillon', 'Kaur', 'Grewal'], ['PB 10', 'PB 65', 'CH 01']],
-]
 export const HANDLERS = ['A. Iyer', 'R. Khanna', 'S. Fernandes', 'M. Qureshi', 'P. Bhattacharya']
 
-export const VEHICLES: Record<VehicleType, [string, string[]][]> = {
-  Car: [['Maruti Suzuki', ['Swift', 'Baleno', 'Dzire', 'WagonR', 'Alto K10']], ['Hyundai', ['i20', 'Verna', 'Grand i10 Nios']], ['Tata', ['Tiago', 'Altroz', 'Tigor EV']], ['Honda', ['City', 'Amaze']]],
-  SUV: [['Mahindra', ['Scorpio-N', 'XUV700', 'Thar', 'XUV 3XO']], ['Tata', ['Nexon', 'Punch', 'Harrier']], ['Hyundai', ['Creta', 'Venue']], ['Maruti Suzuki', ['Brezza', 'Ertiga', 'Grand Vitara']], ['Kia', ['Seltos', 'Sonet']], ['Toyota', ['Innova Crysta', 'Fortuner']]],
-  'Two-wheeler': [['Honda', ['Activa 6G', 'Shine 125']], ['Hero', ['Splendor Plus', 'HF Deluxe']], ['TVS', ['Jupiter', 'Apache RTR 160']], ['Bajaj', ['Pulsar 150', 'Platina']], ['Royal Enfield', ['Classic 350', 'Hunter 350']], ['Ola', ['S1 Pro']]],
-  Commercial: [['Tata', ['Ace Gold', 'Intra V30']], ['Mahindra', ['Bolero Pickup', 'Supro']], ['Maruti Suzuki', ['Eeco Cargo']], ['Bajaj', ['RE Compact']]],
-}
+/** Makes and their models, for the policy form. */
+export const MAKES = [...new Set(CARS.map((c) => c.make))]
+export const modelsOf = (make: string) => CARS.filter((c) => c.make.toLowerCase() === make.trim().toLowerCase())
+export const findCar = (make: string, model: string) => modelsOf(make).find((c) => c.model.toLowerCase() === model.trim().toLowerCase())
+export const LOCATIONS = CITIES.map(([state, city]) => ({ city, state })).sort((a, b) => a.city.localeCompare(b.city))
 
-const BASE_PREMIUM: Record<VehicleType, number> = { Car: 14500, SUV: 23500, 'Two-wheeler': 2100, Commercial: 19000 }
-const COVER_FACTOR: Record<CoverType, number> = { Comprehensive: 1, 'Third-party, fire & theft': 0.62, 'Third-party only': 0.38 }
+/** How often a car of each kind claims in a year, tuned so the book runs near a realistic Indian motor loss ratio (about 75%). */
+const CLAIM_RATE: Record<Body, number> = { entry: 0.125, hatchback: 0.125, sedan: 0.13, compact: 0.12, suv: 0.115, mpv: 0.13 }
+/** Third-party payouts are capped and mostly small; the cheaper covers see smaller claims on average. */
+const COVER_SIZE: Record<CoverType, number> = { Comprehensive: 1, 'Third-party, fire & theft': 0.8, 'Third-party only': 0.36 }
+/** Repairs in the sample run at this share of the ranges below. */
+const CLAIM_SCALE = 0.62
 const INCIDENT_COST: Record<IncidentType, [number, number]> = {
   Collision: [18000, 260000],
   Theft: [90000, 900000],
@@ -98,13 +131,18 @@ const INCIDENT_COST: Record<IncidentType, [number, number]> = {
   'Third-party liability': [30000, 480000],
 }
 
-export const VEHICLE_TYPES = Object.keys(VEHICLES) as VehicleType[]
-export const COVER_TYPES = Object.keys(COVER_FACTOR) as CoverType[]
+export const COVER_TYPES = Object.keys(COVER_SIZE) as CoverType[]
 export const INCIDENT_TYPES = Object.keys(INCIDENT_COST) as IncidentType[]
 
-/** The standard annual premium for a vehicle and cover, before any adjustment. */
-export function quotePremium(type: VehicleType, cover: CoverType, year: number) {
-  return Math.round((BASE_PREMIUM[type] * COVER_FACTOR[cover] * 1.18 * (1 + (year - 2014) * 0.02)) / 10) * 10
+/** The standard annual premium for a car and cover, before any adjustment. */
+export function quotePremium(make: string, model: string, cover: CoverType, year: number) {
+  const c = findCar(make, model)
+  if (!c) return null
+  const age = Math.max(0, TODAY.getFullYear() - year)
+  const own = c.price * 100_000 * (1 - depreciation(age)) * OD_RATE[c.body]
+  const fuel = c.fuels[0]
+  const base = cover === 'Third-party only' ? 0 : cover === 'Comprehensive' ? own : own * 0.45
+  return Math.round(((base + tpPremium(c.cc, fuel) + 330) * 1.18) / 10) * 10
 }
 
 /** Status follows from the dates, so it is never stored by hand. */
@@ -116,52 +154,51 @@ export function policyStatus(start: Date, end: Date, today = TODAY): PolicyStatu
 
 export const addYear = (d: Date) => addMonths(d, 12)
 
-// ---------- policies ----------
-const LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ'
-const plate = (prefix: string) => `${prefix} ${pick([...LETTERS])}${pick([...LETTERS])} ${String(Math.floor(between(1, 9999))).padStart(4, '0')}`
+// ---------- the seed: customers, then the cars they own, then each car's run of yearly policies, then claims ----------
+export const SEED: Records = (() => {
+  const customers: Customer[] = [], policies: PolicyRecord[] = [], claims: ClaimRecord[] = []
+  const taken = new Set<string>()
+  const cityShare = new Map<string, number>()
+  for (const [state, , , , w] of CITIES) cityShare.set(state, (cityShare.get(state) ?? 0) + w)
+  const places = CITIES.map((c): [typeof c, number] => [c, (STATES[c[0]][0] * c[4]) / cityShare.get(c[0])!])
 
-export const SEED_POLICIES: Policy[] = (() => {
-  const out: Policy[] = []
-  for (let i = 0; i < 2300; i++) {
-    // Business is growing: recent start dates are more likely.
-    const ago = Math.floor(Math.pow(rand(), 1.12) * 1095)
-    const start = daysAgo(ago)
-    const end = addMonths(start, 12)
-    const type = weighted<VehicleType>([['Car', 36], ['SUV', 22], ['Two-wheeler', 34], ['Commercial', 8]])
-    const [firsts, lasts, prefixes] = weighted(PEOPLE.map((r, k): [typeof r, number] => [r, [34, 24, 26, 11, 5][k]]))
-    const [make, models] = pick(VEHICLES[type])
-    const cover = weighted<CoverType>([['Comprehensive', 62], ['Third-party, fire & theft', 24], ['Third-party only', 14]])
-    const year = Math.floor(between(2014, 2027))
-    const premium = Math.round(BASE_PREMIUM[type] * COVER_FACTOR[cover] * between(0.8, 1.35) * (1 + (year - 2014) * 0.02))
-    out.push({
-      id: `GM-P-${String(100000 + i)}`,
-      holder: `${pick(firsts)} ${pick(lasts)}`,
-      vehicle: { type, make, model: pick(models), year, plate: plate(pick(prefixes)) },
-      cover,
-      premium,
-      start,
-      end,
-      status: policyStatus(start, end),
-    })
+  for (let i = 0; i < 1150; i++) {
+    const [state, city, rto, tier, , , region] = weighted(places)
+    const gender = weighted<Gender>([['M', 66], ['F', 34]])
+    const age = Math.floor(weighted<[number, number]>([[[21, 30], 26], [[30, 45], 40], [[45, 60], 24], [[60, 82], 10]]).reduce((a, b) => between(a, b)))
+    let aadhaar = sampleAadhaar(rand)
+    while (taken.has(aadhaar)) aadhaar = sampleAadhaar(rand)
+    taken.add(aadhaar)
+    customers.push({ aadhaar, name: nameFor(rand, gender, age, region), gender, age, city, state })
+
+    const cars = weighted([[1, 64], [2, 26], [3, 8], [4, 2]])
+    for (let k = 0; k < cars; k++) {
+      const body = weighted(BODIES.map((b): [Body, number] => [b, BODY_SHARE[b]]))
+      const c = weighted(CARS.filter((x) => x.body === body).map((x): [typeof x, number] => [x, x.popularity]))
+      const year = Math.floor(TODAY.getFullYear() - Math.pow(rand(), 1.4) * 12)
+      const plate = plateFor(rand, rto, year, tier === 1)
+      const cover = weighted<CoverType>([['Comprehensive', 68], ['Third-party, fire & theft', 18], ['Third-party only', 14]])
+      // The same car renews year after year, until someone lets it lapse.
+      for (let start = daysAgo(Math.floor(Math.pow(rand(), 0.8) * 1095)); start <= TODAY; start = addMonths(start, 12)) {
+        const end = addMonths(start, 12)
+        policies.push({
+          id: '', aadhaar, car: { body, make: c.make, model: c.model, year, plate }, cover,
+          premium: Math.round((quotePremium(c.make, c.model, cover, year)! * between(0.85, 1.2)) / 10) * 10,
+          start, end, status: policyStatus(start, end),
+        })
+        if (rand() > 0.84) break
+      }
+    }
   }
-  return out.sort((a, b) => b.start.getTime() - a.start.getTime())
-})()
+  // Numbered in the order they were written.
+  policies.sort((a, b) => a.start.getTime() - b.start.getTime()).forEach((p, i) => (p.id = `GM-P-${100000 + i}`))
 
-// ---------- claims ----------
-export const SEED_CLAIMS: Claim[] = (() => {
-  const out: Claim[] = []
-  let n = 0
-  for (const p of SEED_POLICIES) {
-    if (rand() > 0.17) continue
+  for (const p of policies) {
     const termDays = Math.min((TODAY.getTime() - p.start.getTime()) / DAY, 365)
-    if (termDays < 3) continue
+    if (termDays < 3 || rand() > CLAIM_RATE[p.car.body] * (termDays / 365)) continue
     const reported = new Date(p.start.getTime() + Math.floor(between(1, termDays)) * DAY)
-    const incident =
-      p.cover === 'Third-party only'
-        ? 'Third-party liability'
-        : weighted<IncidentType>([['Collision', 45], ['Windscreen', 20], ['Third-party liability', 14], ['Theft', 9], ['Flood damage', 8], ['Fire', 4]])
-    const [lo, hi] = INCIDENT_COST[incident]
-    const claimed = Math.round((between(lo, hi) * (p.vehicle.type === 'Two-wheeler' ? 0.28 : 0.38)) / 100) * 100
+    const incident = pickIncident(p.cover, rand)
+    const claimed = sizeOf(incident, p, rand)
     const age = (TODAY.getTime() - reported.getTime()) / DAY
 
     let status: ClaimStatus
@@ -172,22 +209,23 @@ export const SEED_CLAIMS: Claim[] = (() => {
 
     const approved = status === 'Approved' || status === 'Paid' ? Math.round(claimed * between(0.7, 1)) : 0
     const paidOn = status === 'Paid' ? new Date(Math.min(reported.getTime() + between(18, 45) * DAY, TODAY.getTime())) : undefined
-    out.push({
-      id: `GM-C-${String(50000 + n++)}`,
-      policyId: p.id,
-      holder: p.holder,
-      vehicle: `${p.vehicle.make} ${p.vehicle.model}`,
-      incident,
-      reported,
-      claimed,
-      approved,
-      paidOn,
-      status,
-      handler: pick(HANDLERS),
-    })
+    claims.push({ id: '', policyId: p.id, incident, reported, claimed, approved, paidOn, status, handler: pick(HANDLERS) })
   }
-  return out.sort((a, b) => b.reported.getTime() - a.reported.getTime())
+  claims.sort((a, b) => a.reported.getTime() - b.reported.getTime()).forEach((c, i) => (c.id = `GM-C-${50000 + i}`))
+  return { customers, policies: policies.reverse(), claims: claims.reverse() }
 })()
+
+function pickIncident(cover: CoverType, r: () => number): IncidentType {
+  if (cover === 'Third-party only') return 'Third-party liability'
+  const w: [IncidentType, number][] = [['Collision', 45], ['Windscreen', 20], ['Third-party liability', 14], ['Theft', 9], ['Flood damage', 8], ['Fire', 4]]
+  let x = r() * 100
+  for (const [k, n] of w) if ((x -= n) < 0) return k
+  return 'Collision'
+}
+function sizeOf(incident: IncidentType, p: PolicyRecord, r: () => number) {
+  const [lo, hi] = INCIDENT_COST[incident]
+  return Math.max(1500, Math.round(((lo + r() * (hi - lo)) * CLAIM_SCALE * COST_FACTOR[p.car.body] * COVER_SIZE[p.cover]) / 100) * 100)
+}
 
 // ---------- aggregates (pure: pass in whatever the store holds) ----------
 const monthKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}`
@@ -248,16 +286,16 @@ export function kpis(policies: Policy[], claims: Claim[]) {
 export const CLAIM_STATUSES: ClaimStatus[] = ['Open', 'In review', 'Approved', 'Paid', 'Rejected']
 export const POLICY_STATUSES: PolicyStatus[] = ['Upcoming', 'Active', 'Expiring soon', 'Lapsed']
 
-export const claimsByStatus = (claims: Claim[]) =>
-  CLAIM_STATUSES.map((status) => ({
-    label: status,
-    value: claims.filter((c) => c.status === status && inWindow(c.reported, 365, 0)).length,
-  }))
-
-export const activeByVehicle = (policies: Policy[]) =>
-  VEHICLE_TYPES.map((type) => ({
-    label: type,
-    value: policies.filter((p) => p.status !== 'Lapsed' && p.status !== 'Upcoming' && p.vehicle.type === type).length,
-  })).sort((a, b) => b.value - a.value)
-
 export const daysSince = (d: Date) => Math.round((TODAY.getTime() - d.getTime()) / DAY)
+
+/**
+ * A claim as it would arrive today on one of the policies on cover, for the Dashboard's live demo.
+ * Uses Math.random, not the seeded generator, so the seed stays the same however long the page is open.
+ */
+export function freshClaim(p: Policy, id: string): ClaimRecord {
+  const incident = pickIncident(p.cover, Math.random)
+  return {
+    id, policyId: p.id, incident, reported: new Date(), claimed: sizeOf(incident, p, Math.random), approved: 0, status: 'Open',
+    handler: HANDLERS[Math.floor(Math.random() * HANDLERS.length)],
+  }
+}

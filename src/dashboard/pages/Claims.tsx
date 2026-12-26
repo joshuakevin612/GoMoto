@@ -2,12 +2,14 @@ import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { CLAIM_STATUSES, type ClaimStatus } from '../data/mock'
 import { useData } from '../data/store'
+import { customerPath, RecordLink } from '../links'
 import { ClaimSheet } from '../forms/ClaimSheet'
 import { fmtDate, fmtMoney } from '../format'
-import { Button, DataTable, Empty, Mono, Pager, Panel, SearchBox, Segmented, StatusTag } from '../ui'
+import { matchesAadhaar } from '../data/derive'
+import { Button, DataTable, Empty, Lead, Pager, Panel, SearchBox, Segmented, StatusTag } from '../ui'
 
 const FILTERS = ['All', ...CLAIM_STATUSES] as const
-const PAGE = 15
+const PAGE = 12
 
 export default function Claims() {
   const { claims, flashId } = useData()
@@ -27,7 +29,7 @@ export default function Claims() {
     return claims.filter(
       (c) =>
         (status === 'All' || c.status === (status as ClaimStatus)) &&
-        (!s || [c.id, c.policyId, c.holder, c.vehicle, c.incident].some((x) => x.toLowerCase().includes(s))),
+        (!s || [c.id, c.policyId, c.holder, c.vehicle, c.incident].some((x) => x.toLowerCase().includes(s)) || matchesAadhaar(c.aadhaar, s)),
     )
   }, [claims, q, status])
   const pages = Math.ceil(rows.length / PAGE)
@@ -35,13 +37,13 @@ export default function Claims() {
   const current = open && open !== 'new' ? claims.find((c) => c.id === open) : undefined
 
   return (
-    <div className="cascade">
-      <div style={{ '--i': 0 } as React.CSSProperties}>
-      <Panel flush>
-        <div className="flex flex-col gap-3 px-6 py-4 lg:flex-row lg:items-center">
+    <div className="">
+      <div >
+      <Panel>
+        <div className="flex flex-col mb-10 gap-4 lg:flex-row lg:items-center">
           <Segmented label="Filter by status" options={FILTERS} value={status} onChange={(v) => update({ status: v, page: null })} />
-          <div className="flex gap-2 lg:ml-auto">
-            <SearchBox label="Search claims by number, policy, holder, vehicle or incident" value={q} onChange={(v) => update({ q: v, page: null })} />
+          <div className="flex items-center gap-6 lg:ml-auto">
+            <SearchBox label="Search claims by number, policy, customer, Aadhaar number, car or incident" value={q} onChange={(v) => update({ q: v, page: null })} />
             <Button variant="primary" onClick={() => update({ open: 'new', policy: null })}>New claim</Button>
           </div>
         </div>
@@ -60,15 +62,11 @@ export default function Claims() {
             />
           }
           columns={[
-            { header: 'Claim', cell: (c) => <Mono>{c.id}</Mono> },
-            { header: 'Policyholder', cell: (c) => c.holder },
-            { header: 'Vehicle', cell: (c) => c.vehicle, hideBelow: 'lg' },
-            { header: 'Incident', cell: (c) => c.incident },
-            { header: 'Reported', cell: (c) => fmtDate(c.reported), hideBelow: 'md' },
+            { header: 'Claim', cell: (c) => <Lead sub={c.vehicle}>{c.incident}</Lead> },
+            { header: 'Customer', cell: (c) => <RecordLink to={customerPath(c.aadhaar)}>{c.holder}</RecordLink>, hideBelow: 'md' },
+            { header: 'Reported', cell: (c) => fmtDate(c.reported), hideBelow: 'lg' },
             { header: 'Claimed', cell: (c) => fmtMoney(c.claimed), numeric: true },
-            { header: 'Settled', cell: (c) => (c.approved ? fmtMoney(c.approved) : <span className="text-fg-subtle">None</span>), numeric: true, hideBelow: 'xl' },
-            { header: 'Handler', cell: (c) => c.handler, hideBelow: 'xl' },
-            { header: 'Status', cell: (c) => <StatusTag status={c.status} /> },
+            { header: 'Status', cell: (c) => <StatusTag status={c.status} />, numeric: true },
           ]}
         />
         <Pager page={page} pages={pages} onPage={(n) => update({ page: String(n) })} total={rows.length} noun="claims" />

@@ -1,0 +1,64 @@
+/* The landing page: a full-bleed drive with words laid low over the road. One size for the two ends of the
+   story, one for the chapters between; the only accent is the lamp. */
+.lp { position: fixed; inset: 0; --day: 0; --edge: clamp(22px, 5vw, 88px); --low: clamp(36px, 8vh, 88px); --high: clamp(96px, 17vh, 176px); }
+.lp-top { position: absolute; inset: 0 0 auto; z-index: 30; display: flex; align-items: center; justify-content: space-between; padding: 26px var(--edge); }
+.lp-top nav { display: flex; gap: 32px; font-size: 1rem; }
+.lp-top nav a { padding: 6px 0; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1.5px no-repeat; transition: background-size 0.45s cubic-bezier(0.2, 0.7, 0.1, 1); }
+.lp-top nav a:hover { background-size: 100% 1.5px; }
+.lp a:focus-visible { outline: 2px solid var(--color-lamp); outline-offset: 5px; border-radius: 2px; }
+
+.lp-caption { position: absolute; inset: 0; display: flex; padding: var(--high) var(--edge) var(--low); --in: 1; --out: 0; }
+/* A shade behind the words, on their side only, so they read over lamps and spray. */
+.lp-caption::before { content: ''; position: absolute; inset: 0; z-index: -1; opacity: calc(var(--in) * (1 - var(--out))); background: linear-gradient(var(--from), rgb(6 12 14 / 0.86), rgb(6 12 14 / 0.42) 34%, transparent 62%); }
+.lp-left { --from: 62deg; justify-content: flex-start; }
+.lp-right { --from: 298deg; justify-content: flex-end; }
+/* The words on the right start past the middle, clear of the car. */
+.lp-right .lp-words { max-width: 30rem; }
+.lp-low { align-items: flex-end; }
+.lp-high { align-items: flex-start; }
+.lp-high.lp-left { --from: 128deg; }
+/* The light: words are dark until its edge has passed, and dark again behind it when it leaves. */
+.lp-words {
+  max-width: 44rem;
+  -webkit-mask-image: linear-gradient(100deg, transparent calc(var(--out) * 135% - 35%), #000 calc(var(--out) * 135%), #000 calc(var(--in) * 135% - 35%), transparent calc(var(--in) * 135%));
+  mask-image: linear-gradient(100deg, transparent calc(var(--out) * 135% - 35%), #000 calc(var(--out) * 135%), #000 calc(var(--in) * 135% - 35%), transparent calc(var(--in) * 135%));
+}
+.lp-caption:not([inert]) .lp-words a { pointer-events: auto; }
+.lp-title { font-size: clamp(3rem, 6.4vw, 7rem); max-width: 8.4em; }
+.lp-head { font-size: clamp(2.5rem, 5vw, 5rem); max-width: 9em; }
+.lp-title, .lp-head { padding-bottom: 0.08em; }
+.lp-lead { margin-top: 1.5rem; max-width: 31rem; color: rgb(255 255 255 / 0.82); }
+.lp-cue { margin-top: 2.75rem; font-weight: 500; color: var(--color-lamp); }
+.lp-record { margin-top: 2.25rem; max-width: 25rem; }
+.lp-record p { display: flex; justify-content: space-between; align-items: baseline; gap: 24px; padding-bottom: 12px; border-bottom: 1px solid rgb(255 255 255 / 0.28); font-variant-numeric: tabular-nums; }
+.lp-record p > * { white-space: nowrap; }
+.lp-record strong { font-size: 1.1875rem; font-weight: 500; letter-spacing: -0.02em; }
+.lp-record ul { margin-top: 14px; display: grid; gap: 10px; }
+.lp-record li { display: flex; align-items: center; gap: 14px; color: rgb(255 255 255 / 0.82); }
+.lp-record .plate { font-size: 15px; outline: none; min-width: 9.2rem; }
+.lp-go { display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px; margin-top: 2.25rem; }
+.lp-button { padding: 1rem 1.75rem; border-radius: 6px; background: var(--color-lamp); color: var(--color-ink); font-size: 1.0625rem; font-weight: 600; transition: background-color 0.2s, transform 0.2s; }
+.lp-button:hover { background: var(--color-lamp-bright); }
+.lp-button:active { transform: scale(0.98); }
+.lp-link { font-size: 1.0625rem; font-weight: 500; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.lp-link:hover { text-decoration-thickness: 2px; }
+
+.lp-loader { position: absolute; inset: 0; z-index: 40; display: grid; place-content: center; background: var(--color-ink); transition: opacity 0.9s; }
+.lp-loader[data-done] { opacity: 0; pointer-events: none; }
+/* Loading: the wordmark is lit from left to right as the files arrive. */
+.lp-loader .wordmark { position: relative; font-size: clamp(3rem, 9vw, 7rem); color: #1b2a2d; }
+.lp-loader .wordmark span { position: absolute; inset: 0; color: #fff; clip-path: inset(-10% calc(100% - var(--p) * 1.06%) -10% -5%); transition: clip-path 0.4s ease-out; }
+.lp-loader .wordmark i { color: var(--color-lamp); font-style: inherit; }
+
+@media (max-width: 720px) {
+  .lp-top nav { gap: 20px; }
+  .lp-caption { padding-top: 92px; --from: 0deg !important; }
+  .lp-high.lp-left { --from: 180deg !important; }
+  .lp-right { justify-content: flex-start; }
+  .lp-lead { margin-top: 1rem; }
+  .lp-record { margin-top: 1.5rem; }
+  .lp-record p { gap: 12px; }
+  .lp-record p > * { white-space: nowrap; }
+.lp-record strong { font-size: 1.0625rem; }
+  .lp-cue { margin-top: 1.5rem; }
+}

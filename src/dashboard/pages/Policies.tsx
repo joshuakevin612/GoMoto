@@ -1,13 +1,15 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { POLICY_STATUSES, type PolicyStatus } from '../data/mock'
+import { carName, POLICY_STATUSES, type PolicyStatus } from '../data/mock'
 import { useData } from '../data/store'
+import { customerPath, RecordLink } from '../links'
 import { PolicySheet } from '../forms/PolicySheet'
 import { fmtDate, fmtMoney } from '../format'
-import { Button, DataTable, Empty, Mono, Pager, Panel, SearchBox, Segmented, StatusTag } from '../ui'
+import { matchesAadhaar } from '../data/derive'
+import { Button, DataTable, Empty, Lead, Pager, Panel, SearchBox, Segmented, StatusTag } from '../ui'
 
 const FILTERS = ['All', ...POLICY_STATUSES] as const
-const PAGE = 15
+const PAGE = 12
 
 export default function Policies() {
   const { policies, flashId } = useData()
@@ -27,7 +29,7 @@ export default function Policies() {
     return policies.filter(
       (p) =>
         (status === 'All' || p.status === (status as PolicyStatus)) &&
-        (!s || [p.id, p.holder, p.vehicle.plate, `${p.vehicle.make} ${p.vehicle.model}`].some((x) => x.toLowerCase().includes(s))),
+        (!s || [p.id, p.holder, p.car.plate, p.car.plate.replace(/\s/g, ''), carName(p.car)].some((x) => x.toLowerCase().includes(s)) || matchesAadhaar(p.aadhaar, s)),
     )
   }, [policies, q, status])
   const pages = Math.ceil(rows.length / PAGE)
@@ -35,13 +37,13 @@ export default function Policies() {
   const current = open && open !== 'new' ? policies.find((p) => p.id === open) : undefined
 
   return (
-    <div className="cascade">
-      <div style={{ '--i': 0 } as React.CSSProperties}>
-      <Panel flush>
-        <div className="flex flex-col gap-3 px-6 py-4 lg:flex-row lg:items-center">
+    <div className="">
+      <div >
+      <Panel>
+        <div className="flex flex-col mb-10 gap-4 lg:flex-row lg:items-center">
           <Segmented label="Filter by status" options={FILTERS} value={status} onChange={(v) => update({ status: v, page: null })} />
-          <div className="flex gap-2 lg:ml-auto">
-            <SearchBox label="Search policies by number, holder, plate or vehicle" value={q} onChange={(v) => update({ q: v, page: null })} />
+          <div className="flex items-center gap-6 lg:ml-auto">
+            <SearchBox label="Search policies by number, customer, Aadhaar number, plate or car" value={q} onChange={(v) => update({ q: v, page: null })} />
             <Button variant="primary" onClick={() => update({ open: 'new' })}>New policy</Button>
           </div>
         </div>
@@ -60,14 +62,11 @@ export default function Policies() {
             />
           }
           columns={[
-            { header: 'Policy', cell: (p) => <Mono>{p.id}</Mono> },
-            { header: 'Policyholder', cell: (p) => p.holder },
-            { header: 'Vehicle', cell: (p) => <>{p.vehicle.make} {p.vehicle.model} <span className="text-fg-muted">{p.vehicle.year}</span></> },
-            { header: 'Plate', cell: (p) => p.vehicle.plate, hideBelow: 'lg' },
-            { header: 'Cover', cell: (p) => p.cover, hideBelow: 'xl' },
+            { header: 'Policy', cell: (p) => <Lead sub={p.id}>{carName(p.car)}</Lead> },
+            { header: 'Customer', cell: (p) => <RecordLink to={customerPath(p.aadhaar)}>{p.holder}</RecordLink>, hideBelow: 'md' },
+            { header: 'Renews', cell: (p) => fmtDate(p.end), hideBelow: 'lg' },
             { header: 'Annual premium', cell: (p) => fmtMoney(p.premium), numeric: true },
-            { header: 'Renews', cell: (p) => fmtDate(p.end), hideBelow: 'md' },
-            { header: 'Status', cell: (p) => <StatusTag status={p.status} /> },
+            { header: 'Status', cell: (p) => <StatusTag status={p.status} />, numeric: true, hideBelow: 'md' },
           ]}
         />
         <Pager page={page} pages={pages} onPage={(n) => update({ page: String(n) })} total={rows.length} noun="policies" />

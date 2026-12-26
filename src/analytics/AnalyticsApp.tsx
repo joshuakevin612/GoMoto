@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import './analytics.css'
+import MatrixScreen from './MatrixScreen'
 import Credits from './Credits'
 import { find, type Target } from './find'
 import { BANDS, danger, loadRisk, partName, personName, rateDanger, rupees, SCALE, stateDanger, stateName, VEHICLE_NAME, VEHICLE_SHOWN, verdict, type Group, type Risk } from './risk'
@@ -10,7 +11,7 @@ import { boot, PAGES, story, wordsAt, type Screen, type Words } from './story'
 
 const Stage = lazy(() => import('./scene/Stage'))
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const MENU: [Screen, string][] = [['people', 'People'], ['vehicles', 'Vehicles'], ['states', 'States']]
+const MENU: [Screen, string][] = [['people', 'People'], ['vehicles', 'Cars'], ['states', 'States'], ['matrix', 'The Matrix']]
 
 // ---------- moving between subjects ----------
 const scroller: { el: HTMLDivElement | null } = { el: null }
@@ -55,7 +56,7 @@ function Subject({ name, group, average, shown }: { name: string; group: Group; 
   return (
     <div key={name} className="an-subject">
       <h2>{name}</h2>
-      {shown && <p className="an-shown">On stage: {shown}</p>}
+      {shown && <p className="an-shown">{shown}</p>}
       <p className="an-figure">
         <strong>{rupees(group.rate)}</strong>
         <span>paid out in claims for every ₹100 of premium</span>
@@ -68,7 +69,7 @@ function Subject({ name, group, average, shown }: { name: string; group: Group; 
 interface Bar { id: string; label: string; name: string; group: Group }
 /** Every group side by side against the break-even line. Also the quickest way to jump to one. */
 function Compare({ title, aside, bars, chosen, onPick }: { title: string; aside?: React.ReactNode; bars: Bar[]; chosen: string; onPick: (id: string) => void }) {
-  const top = 230
+  const top = Math.max(230, ...bars.map((b) => b.group.rate))
   return (
     <section className="an-compare" aria-label={title}>
       <header><h3>{title}</h3>{aside}</header>
@@ -179,8 +180,8 @@ function Finder({ risk, go }: { risk: Risk; go: (t: Target) => void }) {
         if (t) { go(t); setQ(''); (document.activeElement as HTMLElement | null)?.blur() }
       }}
     >
-      <input value={q} onChange={(e) => { setQ(e.target.value); setMiss(false) }} placeholder="Find women 30, autos, Kerala" aria-label="Find an age, a vehicle or a state" />
-      {miss && <p role="status">Nothing matches that. Try an age, a vehicle or a state.</p>}
+      <input value={q} onChange={(e) => { setQ(e.target.value); setMiss(false) }} placeholder="Find women 30, SUVs, Kerala" aria-label="Find an age, a car or a state" />
+      {miss && <p role="status">Nothing matches that. Try an age, a car or a state.</p>}
     </form>
   )
 }
@@ -210,7 +211,7 @@ export default function AnalyticsApp() {
     story.screen = getApp().screen
     // Coming back from another page builds the scene afresh.
     Object.assign(boot, { person: false, vehicle: false, land: false, frames: 10, waited: 0 })
-    setApp({ ready: false, shownPerson: null, shownVehicle: null, hover: null, state: null })
+    setApp({ ready: false, shownPerson: null, shownVehicle: null, hover: null, state: null, cell: null })
     el.addEventListener('scroll', read, { passive: true })
     window.addEventListener('resize', read)
     const title = document.title
@@ -226,18 +227,19 @@ export default function AnalyticsApp() {
       story.screen = next
       story.t = story.target = 0
       story.fast = false
-      setApp({ screen: next, part: null, hover: null })
+      setApp({ screen: next, part: null, hover: null, cell: null })
       if (box.current) box.current.scrollTop = 0
       window.setTimeout(() => setDark(false), 90)
     }, 260)
   }, [])
   const go = useCallback((t: Target) => {
-    const next: Screen = 'person' in t ? 'people' : 'vehicle' in t ? 'vehicles' : 'states'
+    const next: Screen = 'person' in t ? 'people' : 'vehicle' in t ? 'vehicles' : 'matrix' in t ? 'matrix' : 'states'
     if ('person' in t) setApp({ person: t.person })
     else if ('vehicle' in t) setApp({ vehicle: t.vehicle, part: null })
+    else if ('matrix' in t) setApp({ compare: t.matrix, place: t.place, cell: null })
     else setApp({ state: t.state, hover: null })
     if (next !== getApp().screen) cutTo(next)
-    else if (next !== 'states') rewind()
+    else if (next === 'people' || next === 'vehicles') rewind()
   }, [cutTo])
 
   useEffect(() => {
@@ -347,10 +349,10 @@ export default function AnalyticsApp() {
                 </div>
               </div>
 
-              <h1 className="an-ask" data-words="carAsk">What does it cost to insure this vehicle?</h1>
+              <h1 className="an-ask" data-words="carAsk">What does it cost to insure this car?</h1>
               <div data-words="carPick">
-                <Arrow side="left" label="Previous vehicle" next={typeAt(-1)} onClick={() => stepVehicle(risk, -1)} />
-                <Arrow side="right" label="Next vehicle" next={typeAt(1)} onClick={() => stepVehicle(risk, 1)} />
+                <Arrow side="left" label="Previous type" next={typeAt(-1)} onClick={() => stepVehicle(risk, -1)} />
+                <Arrow side="right" label="Next type" next={typeAt(1)} onClick={() => stepVehicle(risk, 1)} />
               </div>
               <p className="an-cue" data-words="carCue">Scroll to raise the light</p>
               <div data-words="vehicle">
@@ -364,11 +366,12 @@ export default function AnalyticsApp() {
                 <div className="an-right an-right-full"><States risk={risk} /></div>
                 <div className="an-foot">{!state && <span>Drag to turn the map. Click a state to open it.</span>}<Credits /></div>
               </div>
+              <div data-words="matrix"><MatrixScreen risk={risk} /></div>
             </>
           )}
 
           <div className="an-cover" data-on={!ready || dark || undefined} aria-hidden={ready && !dark}>
-            {!ready && <p role="status">{failed ?? 'Setting the stage'}</p>}
+            {!ready && <p role="status">{failed ?? 'Loading'}</p>}
           </div>
           {failed && ready && <p className="an-failed" role="alert">{failed}</p>}
         </div>
