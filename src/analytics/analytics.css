@@ -161,7 +161,9 @@
 
 /* ---------- the Matrix ---------- */
 .mx { position: absolute; inset: 0; z-index: 2; }
-.mx-panel { position: absolute; left: var(--edge); top: clamp(104px, 15vh, 136px); bottom: 32px; width: min(400px, 27vw); display: flex; flex-direction: column; }
+/* Two columns. Left: the state, the map, the reading. Right: what is compared, and the sheet filling the rest. */
+.mx { --side: clamp(250px, 25vw, 380px); --col: calc(var(--edge) + var(--side) + clamp(36px, 5vw, 88px)); --top: clamp(100px, 14vh, 136px); --foot: 36px; }
+.mx-panel { position: absolute; left: var(--edge); top: var(--top); bottom: var(--foot); width: var(--side); display: flex; flex-direction: column; }
 /* The state's name is the menu: a real select lies over it, unseen. */
 .an .mx-place { position: relative; display: flex; align-items: baseline; gap: 12px; font-size: clamp(1.875rem, 2.9vw, 3rem); line-height: 1.04; }
 .mx-place svg { flex: none; width: 0.5em; height: 0.5em; fill: none; stroke: var(--lamp); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.4s cubic-bezier(0.2, 0.7, 0.1, 1); }
@@ -170,14 +172,15 @@
 .mx-place select option { color: var(--ink); background: var(--light); }
 .mx-place:has(select:focus-visible) { outline: 2px solid var(--lamp); outline-offset: 6px; border-radius: 2px; }
 .an .mx-lead { margin-top: 14px; color: var(--soft); }
-.mx-map { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 28px; }
-.mx-map svg { flex: 0 1 auto; min-height: 0; width: 88%; overflow: visible; }
+.mx-map { flex: 1; min-height: 0; display: flex; flex-direction: column; margin: 28px 0 24px; }
+.mx-map svg { flex: 0 1 auto; min-height: 0; width: 100%; max-height: 42vh; overflow: visible; }
 .mx-map path { fill: #1d2e31; stroke: var(--night); stroke-width: 1.4; stroke-linejoin: round; cursor: pointer; transition: fill 0.7s cubic-bezier(0.3, 0, 0.2, 1); }
 .mx-map path[data-all] { fill: #37433f; }
 .mx-map path:hover { fill: #6f624c; transition-duration: 0.15s; }
 .mx-map path[data-on] { fill: var(--lamp); }
 .an .mx-map p { margin-top: 12px; font-size: 0.875rem; color: var(--soft); }
-.mx-tabs { position: absolute; top: clamp(104px, 15vh, 136px); left: calc(var(--edge) + min(400px, 27vw) + clamp(28px, 3.5vw, 56px)); display: flex; gap: 28px; }
+.mx-bar { position: absolute; top: var(--top); left: var(--col); right: var(--edge); display: flex; justify-content: space-between; align-items: flex-start; gap: 32px; }
+.mx-tabs { display: flex; gap: clamp(18px, 2vw, 28px); }
 .mx-tabs button { position: relative; padding: 4px 0 8px; font-size: 1.0625rem; font-weight: 500; white-space: nowrap; color: var(--soft); transition: color 0.3s; }
 .mx-tabs button::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; background: var(--lamp); transform: scaleX(0); transform-origin: left; transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1); }
 .mx-tabs button:hover, .mx-tabs [aria-checked='true'] { color: var(--fg); }
@@ -186,22 +189,28 @@
 .mx-labels { pointer-events: none; }
 .mx-labels span { position: absolute; left: 0; top: 0; width: 0; font-size: 0.875rem; line-height: 1.2; white-space: nowrap; color: var(--soft); opacity: 0; will-change: transform; }
 .mx-labels i { position: absolute; font-style: normal; transition: color 0.25s; }
-.mx-row i { right: 10px; transform: translateY(-50%); }
-.mx-col i { top: 16px; transform: translateX(-50%); }
+.mx-row i { left: 0; transform: translateY(-50%); }
+.mx-col i { top: 12px; transform: translateX(-50%); }
+.mx-col::before { content: ''; position: absolute; left: 0; bottom: -4px; width: 1px; height: var(--drop, 0); background: linear-gradient(transparent, var(--soft)); opacity: 0.28; transition: opacity 0.25s; }
+.mx-col[data-lit]::before { opacity: 1; }
 .mx-labels [data-lit] i { color: var(--fg); }
 .mx-labels .mx-fig { display: flex; justify-content: center; align-items: flex-end; height: 0; font-weight: 500; font-size: 1.0625rem; letter-spacing: -0.03em; color: var(--paper); text-shadow: 0 0 10px var(--night), 0 0 4px var(--night); }
 .mx-fig::after { content: ''; position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--paper); }
 .mx-labels .mx-fig { padding-bottom: 14px; margin-top: -14px; box-sizing: content-box; }
 .mx-labels .mx-fig::after { top: 11px; }
-.mx-labels .mx-fig[data-lit] { font-size: 2.75rem; font-weight: 350; letter-spacing: -0.05em; }
-.mx-board { position: absolute; inset: 0 0 0 calc(var(--edge) + min(400px, 27vw)); touch-action: none; }
+.mx-labels .mx-fig[data-lit] { font-size: 1.75rem; font-weight: 400; letter-spacing: -0.045em; }
+.mx-frame { position: absolute; left: calc(var(--col) + 72px); right: var(--edge); top: calc(var(--top) + 84px); bottom: calc(var(--foot) + 26px); pointer-events: none; }
+.mx[data-compare='ageCar'] .mx-frame { left: calc(var(--col) + 116px); }
+.mx-board { position: absolute; left: var(--col); right: 0; top: calc(var(--top) + 48px); bottom: 0; touch-action: none; }
 .an .mx-board:focus-visible { outline-offset: -12px; border-radius: 8px; }
-.mx-foot { position: absolute; left: calc(var(--edge) + min(400px, 27vw) + clamp(28px, 3.5vw, 56px)); right: var(--edge); bottom: 32px; display: flex; justify-content: space-between; align-items: flex-end; gap: 40px; pointer-events: none; }
-.an .mx-foot p { max-width: 34rem; min-height: 4.5em; color: var(--soft); }
-.mx-foot b { display: block; font-weight: 500; font-size: 1.125rem; color: var(--fg); }
-.mx-key { position: relative; flex: none; width: 240px; padding-bottom: 26px; font-size: 0.8125rem; color: var(--soft); }
+.an .mx-read h2 { font-size: clamp(1.125rem, 1.5vw, 1.5rem); line-height: 1.2; min-height: 2.4em; display: flex; align-items: flex-end; }
+.mx-read .an-figure strong { font-size: clamp(3.25rem, 4.7vw, 5.25rem); }
+.mx-read .an-figure { margin-top: 14px !important; column-gap: 14px; }
+.an .mx-note { margin-top: 10px; font-size: 0.875rem; color: var(--soft); }
+
+.mx-key { position: relative; flex: 0 1 220px; min-width: 190px; margin-top: 12px; font-size: 0.8125rem; color: var(--soft); }
 .mx-key i { display: block; height: 3px; border-radius: 2px; }
-.mx-key span { position: absolute; top: 12px; white-space: nowrap; }
+.mx-key span { position: absolute; top: 11px; white-space: nowrap; }
 .mx-key span:nth-of-type(2) { left: 50%; transform: translateX(-50%); }
 .mx-key span:nth-of-type(3) { right: 0; }
 
@@ -222,6 +231,14 @@
 .an-failed { position: absolute; left: 50%; top: 92px; z-index: 6; transform: translateX(-50%); }
 
 /* ---------- smaller screens ---------- */
+@media (max-width: 1000px) {
+  .mx-key { display: none; }
+  .mx-labels .mx-fig { font-size: 0.875rem; }
+}
+@media (min-width: 821px) and (max-width: 1000px) {
+  .mx-read .an-figure { grid-template-columns: 1fr; row-gap: 12px; }
+  .mx-read .an-figure span { max-width: none; }
+}
 @media (max-width: 1180px) {
   .an-find { display: none; }
   .an-top { grid-template-columns: auto 1fr auto; column-gap: 32px; }
@@ -261,18 +278,22 @@
   .an-foot span { display: none; }
 }
 @media (max-width: 820px) {
-  .mx-panel { top: 76px; right: var(--edge); bottom: auto; width: auto; }
+  .mx-panel { position: static; display: block; }
+  .mx-head { position: absolute; top: 76px; left: var(--edge); right: var(--edge); }
   .an .mx-place { font-size: 1.75rem; }
   .an .mx-lead { margin-top: 6px; font-size: 0.9375rem; }
   .mx-map { display: none; }
-  .mx-tabs { top: 176px; left: var(--edge); right: var(--edge); gap: 0; justify-content: space-between; }
+  .mx-bar { top: 158px; left: var(--edge); }
+  .mx-tabs { flex: 1; gap: 0; justify-content: space-between; }
   .mx-tabs button { font-size: 0.9375rem; }
   .mx-labels span { font-size: 0.75rem; }
   .mx-labels .mx-fig { font-size: 0.8125rem; }
   .mx-labels .mx-fig[data-lit] { font-size: 1.625rem; }
-  .mx-board { inset: 230px 0 150px; }
+  .mx-frame, .mx[data-compare='ageCar'] .mx-frame { left: 12px; right: 12px; top: 236px; bottom: 236px; }
+  .mx-board { left: 0; top: 200px; bottom: 176px; }
   .mx-row { display: none; } /* the sentence below names the row */
-  .mx-foot { left: var(--edge); font-size: 0.9375rem; }
+  .mx-read { position: absolute; left: var(--edge); right: var(--edge); bottom: 24px; }
+  .an .mx-read h2 { min-height: 0; }
   .mx-key { display: none; }
 }
 @media (max-height: 760px) and (min-width: 821px) {

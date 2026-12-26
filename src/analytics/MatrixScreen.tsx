@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cellAt, COMPARES, describe, extremes, INDIA, labelsOf, shapeOf } from './matrix'
 import { asset, rupees, SCALE as INKS, stateName, type Risk } from './risk'
-import { labels as moved, spots } from './scene/figures'
+import { labels as moved, room, spots } from './scene/figures'
 import { setApp, useApp } from './store'
 
 const count = (n: number) => n.toLocaleString('en-IN')
@@ -53,14 +53,21 @@ export default function MatrixScreen({ risk }: { risk: Risk }) {
   const place = useApp((s) => s.place), compare = useApp((s) => s.compare), cell = useApp((s) => s.cell)
   const m = risk.matrix, here = m.places[place], [nr, nc] = shapeOf(compare)
   const places = useMemo(() => Object.keys(m.places).filter((p) => p !== INDIA).sort((a, b) => stateName(a).localeCompare(stateName(b))), [m])
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null), frame = useRef<HTMLDivElement>(null), board = useRef<HTMLDivElement>(null)
   const [small, setSmall] = useState(innerWidth <= 820)
   useEffect(() => {
-    const o = new ResizeObserver(() => box.current && setSmall(box.current.clientWidth <= 820))
+    // The page decides where the sheet goes; the camera (scene/figures.ts) fits it to this frame.
+    const o = new ResizeObserver(() => {
+      const f = frame.current, b = board.current
+      if (!f || !b || !box.current) return
+      setSmall(f.offsetWidth < 560) // short names once the long ones would touch
+      Object.assign(room, { x: f.offsetLeft, y: f.offsetTop, w: f.offsetWidth, h: f.offsetHeight, names: b.offsetLeft })
+    })
     o.observe(box.current!)
+    o.observe(frame.current!)
     return () => o.disconnect()
   }, [])
-  const labels = labelsOf(m, compare, small), { dear, cheap } = useMemo(() => extremes(m, place, compare), [m, place, compare])
+  const labels = labelsOf(m, compare, small), { dear } = useMemo(() => extremes(m, place, compare), [m, place, compare])
   const [r, c] = cell ?? dear, read = cellAt(m, place, compare, r, c)
 
   /** The nearest value to the pointer. Sideways distance counts for more, since the rows lie close together. */
@@ -80,10 +87,12 @@ export default function MatrixScreen({ risk }: { risk: Risk }) {
   }
 
   return (
-    <div className="mx" ref={box}>
-      <div className="mx-board" role="group" tabIndex={0} aria-label="Landscape of costs. Use the arrow keys to move over it." onPointerMove={point} onPointerDown={point} onKeyDown={key} />
+    <div className="mx" ref={box} data-compare={compare}>
+      <div ref={frame} className="mx-frame" />
+      <div ref={board} className="mx-board" role="group" tabIndex={0} aria-label="Landscape of costs. Use the arrow keys to move over it." onPointerMove={point} onPointerDown={point} onKeyDown={key} />
 
       <div className="mx-panel">
+        <div className="mx-head">
         <h1 className="mx-place">
           <span aria-hidden>{nameOf(place)}</span>
           <svg aria-hidden viewBox="0 0 16 16"><path d="m3.5 6 4.5 4.5L12.5 6" /></svg>
@@ -92,32 +101,37 @@ export default function MatrixScreen({ risk }: { risk: Risk }) {
             {places.map((p) => <option key={p} value={p}>{stateName(p)}</option>)}
           </select>
         </h1>
-        <p className="mx-lead">{rupees(here.rate)} paid out for every ₹100 of premium.</p>
+        <p className="mx-lead">{rupees(here.rate)} per ₹100 of premium on average.</p>
+        </div>
         <Picker place={place} places={places} />
+        <div className="mx-read" aria-live="polite">
+          <h2>{describe(m, compare, r, c)}{cell ? '' : ' cost the most'}</h2>
+          <p className="an-figure">
+            <strong>{rupees(read[0])}</strong>
+            <span>paid out in claims for every ₹100 of premium</span>
+          </p>
+          <p className="mx-note">
+            {here.claims < FEW ? `Only ${count(here.claims)} claims in the state, so this leans on all of India.` : `From ${count(read[1])} ${read[1] === 1 ? 'claim' : 'claims'}${read[1] < ROUGH ? ', so a rough guide' : ''}.`}
+          </p>
+        </div>
       </div>
 
+      <div className="mx-bar">
       <div className="mx-tabs" role="radiogroup" aria-label="Compare">
         {COMPARES.map(([id, name]) => (
           <button key={id} type="button" role="radio" aria-checked={compare === id} onClick={() => setApp({ compare: id, cell: null })}>{name}</button>
         ))}
+      </div>
+        <div className="mx-key">
+          <i style={{ background: `linear-gradient(90deg, ${INKS.join(', ')})` }} />
+          <span>₹50</span><span>₹95</span><span>₹140+</span>
+        </div>
       </div>
 
       <div className="mx-labels" aria-hidden>
         {labels.rows.map((t, i) => <span key={`r${i}`} className="mx-row" data-lit={i === r || undefined} ref={(el) => { moved.rows[i] = el }}><i>{t}</i></span>)}
         {labels.cols.map((t, i) => <span key={`c${i}`} className="mx-col" data-lit={i === c || undefined} ref={(el) => { moved.cols[i] = el }}><i>{t}</i></span>)}
         {labels.cols.map((_, i) => <span key={`f${i}`} className="mx-fig" data-lit={i === c || undefined} ref={(el) => { moved.figures[i] = el }}>₹0</span>)}
-      </div>
-
-      <div className="mx-foot">
-        <p aria-live="polite">
-          <b>{describe(m, compare, r, c)}{cell ? '' : ' cost the most'}</b>
-          {rupees(read[0])} paid for every ₹100, from {count(read[1])} {read[1] === 1 ? 'claim' : 'claims'}{read[1] < ROUGH ? ', so take it as a rough guide' : ''}.
-          {here.claims < FEW ? ` With only ${count(here.claims)} claims in the state, this leans on the pattern across India.` : cell ? '' : ` The least: ${describe(m, compare, cheap[0], cheap[1]).replace(/^\w/, (x) => x.toLowerCase())}.`}
-        </p>
-        <div className="mx-key">
-          <i style={{ background: `linear-gradient(90deg, ${INKS.join(', ')})` }} />
-          <span>₹50</span><span>₹95</span><span>₹140 and over</span>
-        </div>
       </div>
 
       <table className="sr-only">

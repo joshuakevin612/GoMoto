@@ -7,6 +7,7 @@ import { getApp, setApp } from '../store'
 import { advance, beat, boot, reducedMotion, story, warming } from '../story'
 import { Person } from './Person'
 import { mapView, Relief, sunk } from './Relief'
+import { frameSheet } from './figures'
 import { Terrain } from './Terrain'
 import { stage, Theatre } from './Theatre'
 import { anchors, Vehicle, vehicleSize } from './Vehicle'
@@ -65,13 +66,7 @@ function Director({ onFrame }: { onFrame: (f: FrameInfo) => void }) {
       dx = aspect > 1.1 ? -0.1 * beat('colour') : 0
       dy = aspect < 0.9 ? 0.14 : -0.02
     } else if (screen === 'matrix') {
-      // Standing a little to the left and above, so the high ground at the back never hides the low ground in front.
-      const sway = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 0.13) * 0.025, turn = -0.1 + sway, tilt = aspect < 0.9 ? 0.72 : 0.6
-      const r = 21.5 * Math.max(1, 1.6 / aspect) * (aspect < 0.9 ? 0.42 : 1)
-      own.look.set(0, 0.55, 0)
-      cam.position.set(Math.sin(turn) * Math.cos(tilt), Math.sin(tilt), Math.cos(turn) * Math.cos(tilt)).multiplyScalar(r).add(own.look)
-      dx = aspect > 1.1 ? 0.168 : 0
-      dy = aspect < 0.9 ? 0 : -0.035
+      frameSheet(cam, w, h, dt)
     } else {
       // Looking down into the pits: the deeper they sink, the more the camera leans over them.
       const k = sunk(), sway = reducedMotion ? 0 : Math.sin(clock.elapsedTime * 0.12) * 0.05
@@ -82,9 +77,11 @@ function Director({ onFrame }: { onFrame: (f: FrameInfo) => void }) {
       dx = aspect > 1.1 ? -0.19 : 0
       dy = aspect < 0.9 ? 0.2 : -0.01
     }
-    cam.setViewOffset(w, h, -dx * w, dy * h, w, h)
-    cam.lookAt(own.look)
-    cam.updateMatrixWorld()
+    if (screen !== 'matrix') {
+      cam.setViewOffset(w, h, -dx * w, dy * h, w, h)
+      cam.lookAt(own.look)
+      cam.updateMatrixWorld()
+    }
     onFrame({
       anchors, spot: mapView.spot,
       project: (p) => { own.v.copy(p).project(cam); return { x: ((own.v.x + 1) / 2) * w, y: ((1 - own.v.y) / 2) * h } },

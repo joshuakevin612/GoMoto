@@ -8,9 +8,9 @@ import { cellAt, extremes, RANGE, shapeOf, shareOf } from '../matrix'
 import { SCALE, type Compare } from '../risk'
 import { getApp, useApp } from '../store'
 import { reducedMotion, story, warming } from '../story'
-import { labels, spots } from './figures'
+import { DEEP, fit, labels, room, spots, TALL, WIDE } from './figures'
 
-const NX = 150, NZ = 96, WIDE = 10, DEEP = 6.4, TALL = 2.15
+const NX = 150, NZ = 96
 /** 54 threads put one exactly through every row, whether there are six rows or two. */
 const THREADS = 54
 
@@ -154,9 +154,7 @@ export function Terrain() {
     if (!shown) { sheet.key = ''; return }
     if (!app.risk || !app.ready) return
     if (sheet.key !== `${place}|${compare}`) sheet.aim(place, compare)
-    // On an upright screen the sheet is narrower, so it can stand closer and taller.
-    const slim = size.width < 821 ? 0.52 : 1
-    sheet.mesh.scale.x = slim
+    sheet.mesh.scale.set(fit.x, 1, fit.z)
     const [nr, nc] = shapeOf(compare), focus = app.cell ?? extremes(app.risk.matrix, place, compare).dear
     sheet.step(Math.min(dt, 0.04), focus, [nr, nc])
     const u = sheet.mesh.material.uniforms
@@ -164,7 +162,7 @@ export function Terrain() {
     u.uShow.value = sheet.show
 
     // The page's labels follow the ground.
-    const on = (x: number, y: number, z: number) => { v.set(x * slim, y, z).project(camera); return { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height } }
+    const on = (x: number, y: number, z: number) => { v.set(x * fit.x, y, z * fit.z).project(camera); return { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height } }
     const X = (c: number) => ((c + 0.5) / nc - 0.5) * WIDE, Z = (r: number) => ((r + 0.5) / nr - 0.5) * DEEP
     spots.length = nr * nc
     for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) spots[r * nc + c] = on(X(c), sheet.heightAt((c + 0.5) / nc, (r + 0.5) / nr), Z(r))
@@ -182,8 +180,17 @@ export function Terrain() {
       const text = `₹${Math.round(RANGE[0] * Math.pow(RANGE[1] / RANGE[0], h / TALL))}`
       if (el.firstChild!.nodeValue !== text) el.firstChild!.nodeValue = text
     }
-    for (let r = 0; r < nr; r++) { const p = on(-WIDE / 2, sheet.heightAt(0.02, (r + 0.5) / nr), Z(r)); put(labels.rows[r], p.x, p.y, sheet.show) }
-    for (let c = 0; c < nc; c++) { const p = on(X(c), sheet.heightAt((c + 0.5) / nc, 1), DEEP / 2); put(labels.cols[c], p.x, p.y, sheet.show) }
+    // Row names share one left edge and never touch; column names stand on one level line, each tied to the sheet above it.
+    let last = -Infinity
+    for (let r = 0; r < nr; r++) {
+      last = Math.max(last + 20, on(-WIDE / 2, sheet.heightAt(0.05, (r + 0.5) / nr), Z(r)).y)
+      put(labels.rows[r], room.names, last, sheet.show)
+    }
+    for (let c = 0; c < nc; c++) {
+      const p = on(X(c), 0, DEEP / 2), el = labels.cols[c]
+      put(el, p.x, p.y, sheet.show)
+      el?.style.setProperty('--drop', `${Math.max(0, p.y - on(X(c), sheet.heightAt((c + 0.5) / nc, 0.97), DEEP / 2).y).toFixed(1)}px`)
+    }
   })
   return <primitive object={sheet.mesh} visible={false} />
 }
