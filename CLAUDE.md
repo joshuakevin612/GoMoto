@@ -54,7 +54,6 @@ Four screens on one canvas, switched by the top menu (no scrolling between them)
 - `risk.ts` `danger()` is the colour scale across Analytics: green (cheap) through amber to red (liability). There, colour means danger and nothing else. It must return comma-separated `rgb()`, since three.js cannot parse the space-separated form.
 - `scene/land.ts` builds the pits from `india.json` (deeper and fuller for costlier states); `src/scene/apart.ts` sets where each part travels.
 - Models: `scripts/prepare-people.mjs` and `scripts/prepare-vehicles.mjs` read git-ignored `model-src/analytics/sf/<id>/scene.gltf` (Sketchfab downloads). Vehicle cut rules are in `vehicle-parts.mjs`: by the maker's group names, then the body shell by measured panel lines. Nodes are named after `claim_parts.csv` part ids.
-- `find.ts` is the search box: local rules, plus Gemini if `VITE_GEMINI_API_KEY` is set (only the list of names is sent).
 - Credits and licences: `ASSETS.md` and `Credits.tsx` (all models CC-BY, keep both in step).
 
 ## Demo dataset and Unity app (outside `src/`)

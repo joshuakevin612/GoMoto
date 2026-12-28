@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import './analytics.css'
 import MatrixScreen from './MatrixScreen'
 import Credits from './Credits'
-import { find, type Target } from './find'
 import { BANDS, danger, loadRisk, partName, personName, rateDanger, rupees, SCALE, stateDanger, stateName, VEHICLE_NAME, VEHICLE_SHOWN, verdict, type Group, type Risk } from './risk'
 import type { FrameInfo } from './scene/Stage'
 import { getApp, setApp, useApp } from './store'
@@ -167,25 +166,6 @@ function States({ risk }: { risk: Risk }) {
   )
 }
 
-function Finder({ risk, go }: { risk: Risk; go: (t: Target) => void }) {
-  const [q, setQ] = useState(''), [miss, setMiss] = useState(false)
-  return (
-    <form
-      className="an-find" role="search"
-      onSubmit={async (e) => {
-        e.preventDefault()
-        if (!q.trim()) return
-        const t = await find(q, risk)
-        setMiss(!t)
-        if (t) { go(t); setQ(''); (document.activeElement as HTMLElement | null)?.blur() }
-      }}
-    >
-      <input value={q} onChange={(e) => { setQ(e.target.value); setMiss(false) }} placeholder="Find women 30, SUVs, Kerala" aria-label="Find an age, a car or a state" />
-      {miss && <p role="status">Nothing matches that. Try an age, a car or a state.</p>}
-    </form>
-  )
-}
-
 export default function AnalyticsApp() {
   const risk = useApp((s) => s.risk), failed = useApp((s) => s.failed), ready = useApp((s) => s.ready), part = useApp((s) => s.part)
   const person = useApp((s) => s.person), shownPerson = useApp((s) => s.shownPerson), vehicle = useApp((s) => s.vehicle), shownVehicle = useApp((s) => s.shownVehicle)
@@ -232,15 +212,6 @@ export default function AnalyticsApp() {
       window.setTimeout(() => setDark(false), 90)
     }, 260)
   }, [])
-  const go = useCallback((t: Target) => {
-    const next: Screen = 'person' in t ? 'people' : 'vehicle' in t ? 'vehicles' : 'matrix' in t ? 'matrix' : 'states'
-    if ('person' in t) setApp({ person: t.person })
-    else if ('vehicle' in t) setApp({ vehicle: t.vehicle, part: null })
-    else if ('matrix' in t) setApp({ compare: t.matrix, place: t.place, cell: null })
-    else setApp({ state: t.state, hover: null })
-    if (next !== getApp().screen) cutTo(next)
-    else if (next === 'people' || next === 'vehicles') rewind()
-  }, [cutTo])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -322,7 +293,6 @@ export default function AnalyticsApp() {
               {MENU.map(([id, label]) => <button key={id} type="button" aria-current={screen === id || undefined} onClick={() => cutTo(id)}>{label}</button>)}
             </nav>
             <div className="an-tools">
-              {risk && <Finder risk={risk} go={go} />}
               <Link to="/dashboard">Dashboard</Link>
             </div>
           </header>

@@ -61,11 +61,6 @@
 .an-top nav button::after { content: ''; position: absolute; inset: auto 0 0; height: 1.5px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.1, 1); }
 .an-top nav [aria-current]::after { transform: none; background: var(--lamp); }
 .an-tools { display: flex; align-items: center; gap: 32px; justify-self: end; }
-.an-find { position: relative; }
-.an-find input { width: 15.5rem; padding: 6px 0; font: inherit; color: var(--fg); background: none; border: 0; border-bottom: 1px solid var(--line); outline: none; transition: border-color 0.2s; }
-.an-find input::placeholder { color: var(--soft); opacity: 1; }
-.an-find input:focus { border-color: var(--lamp); }
-.an-find p { position: absolute; top: calc(100% + 10px); left: 0; width: 17rem; font-size: 0.875rem; color: var(--fg); }
 
 /* ---------- words ---------- */
 .an .an-ask { position: absolute; left: var(--edge); top: clamp(92px, 13vh, 132px); z-index: 2; max-width: 11.5em; font-size: clamp(2rem, 3.5vw, 3.5rem); line-height: 1.02; }
@@ -240,7 +235,6 @@
   .mx-read .an-figure span { max-width: none; }
 }
 @media (max-width: 1180px) {
-  .an-find { display: none; }
   .an-top { grid-template-columns: auto 1fr auto; column-gap: 32px; }
   .an-top nav { justify-self: center; }
 }
